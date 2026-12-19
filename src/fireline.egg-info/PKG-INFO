@@ -1,0 +1,5 @@
+Metadata-Version: 2.4
+Name: fireline
+Version: 0.1.0
+Summary: FIRELINE — Offline-first wildfire digital twin and adaptive containment intelligence platform
+Requires-Python: >=3.11
