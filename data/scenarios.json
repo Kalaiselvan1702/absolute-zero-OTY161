@@ -1,0 +1,73 @@
+{
+  "dataset_status": "SYNTHETIC_DEVELOPMENT_SCENARIOS_NOT_REAL_FIRE_EVENTS",
+  "simulation_interval_minutes": 10,
+  "horizon_steps": 72,
+  "scenarios": [
+    {
+      "scenario_id": "S01_SINGLE_IGNITION",
+      "description": "Single central ignition under evolving regional weather.",
+      "ignitions": [
+        {
+          "row": 31,
+          "col": 29,
+          "step": 0,
+          "intensity": 1.0
+        }
+      ],
+      "weather_profile": "weather_timeseries.csv"
+    },
+    {
+      "scenario_id": "S02_WIND_SHIFT",
+      "description": "Single ignition with wind direction changing after step 24.",
+      "ignitions": [
+        {
+          "row": 25,
+          "col": 30,
+          "step": 0,
+          "intensity": 1.0
+        }
+      ],
+      "weather_profile": "weather_timeseries.csv",
+      "events": [
+        {
+          "step": 24,
+          "type": "WIND_DIRECTION_SHIFT",
+          "note": "Already represented in weather_timeseries.csv; event is explanatory."
+        }
+      ]
+    },
+    {
+      "scenario_id": "S03_DRY_FUEL",
+      "description": "Synthetic drier-fuel sensitivity case; apply configured moisture multiplier 0.70.",
+      "ignitions": [
+        {
+          "row": 40,
+          "col": 20,
+          "step": 0,
+          "intensity": 1.0
+        }
+      ],
+      "overrides": {
+        "fuel_moisture_multiplier": 0.7
+      }
+    },
+    {
+      "scenario_id": "S04_MULTI_IGNITION",
+      "description": "Two ignition points to exercise multi-agent coordination.",
+      "ignitions": [
+        {
+          "row": 20,
+          "col": 18,
+          "step": 0,
+          "intensity": 1.0
+        },
+        {
+          "row": 43,
+          "col": 46,
+          "step": 6,
+          "intensity": 0.75
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "shape": [
+    64,
+    64
+  ],
+  "cells": 4096,
+  "cell_area_hectares": 1.0,
+  "total_area_hectares": 4096,
+  "elevation_min_m": 1800.0,
+  "elevation_max_m": 2450.0,
+  "slope_min_deg": 0.07,
+  "slope_max_deg": 26.79,
+  "burnable_cell_fraction": 0.9531,
+  "landcover_cell_counts": {
+    "10": 2594,
+    "20": 446,
+    "30": 430,
+    "40": 70,
+    "50": 65,
+    "60": 364,
+    "80": 127
+  },
+  "fuel_load_proxy_min_kg_m2": 0.0,
+  "fuel_load_proxy_max_kg_m2": 2.0068,
+  "fuel_moisture_min_pct": 7.0,
+  "fuel_moisture_max_pct": 30.71,
+  "weather_steps": 72,
+  "unit_count": 4,
+  "all_values_finite": true
+}

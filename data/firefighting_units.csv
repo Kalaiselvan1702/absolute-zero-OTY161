@@ -1,0 +1,5 @@
+unit_id,row,col,travel_speed_m_s,suppression_capacity_units,suppression_rate_units_per_min,cooldown_minutes,status
+U01,8,8,4.0,100,2.2,20,AVAILABLE
+U02,8,55,3.5,85,2.0,25,AVAILABLE
+U03,55,9,3.8,90,2.1,20,AVAILABLE
+U04,55,55,3.2,75,1.8,30,AVAILABLE

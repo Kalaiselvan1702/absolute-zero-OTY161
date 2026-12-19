@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+.cdsapirc
+*.key
+*.token
+data/source_data/*
+!data/source_data/.gitkeep

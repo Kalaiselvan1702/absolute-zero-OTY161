@@ -1,0 +1,58 @@
+{
+  "dataset_name": "Absolute Zero Fireline Development Dataset v0.1",
+  "status": "SYNTHETIC_DEVELOPMENT_DATASET",
+  "warning": "All raster values and weather series in this package are synthetic. The geographic anchor is approximate and does not make these layers real measurements of Ooty/Nilgiris.",
+  "seed": 20261219,
+  "grid": {
+    "rows": 64,
+    "cols": 64,
+    "cell_size_m": 100.0,
+    "simulation_interval_minutes": 10,
+    "horizon_steps": 72,
+    "crs": "EPSG:32643",
+    "transform": [
+      100.0,
+      0.0,
+      681732.7343681813,
+      0.0,
+      -100.0,
+      1265055.212027999
+    ]
+  },
+  "anchor": {
+    "name": "Approximate Ooty / Nilgiris development anchor",
+    "center_latitude": 11.41,
+    "center_longitude": 76.695,
+    "note": "Use only to prepare a future AOI for clipping real sources; current raster data are synthetic."
+  },
+  "extent_lonlat": {
+    "west": 76.66551067655911,
+    "south": 11.381240130321867,
+    "east": 76.72449525494487,
+    "north": 11.438756003262062
+  },
+  "arrays": {
+    "elevation_m": "synthetic surface elevation (m)",
+    "slope_deg": "derived from synthetic elevation (degrees)",
+    "aspect_deg": "derived aspect (degrees clockwise from north)",
+    "landcover_code": "synthetic classes using ESA WorldCover class-code vocabulary; not ESA observations",
+    "fuel_load_kg_m2": "invented class-based fuel proxy for software testing only",
+    "fuel_moisture_pct": "synthetic moisture parameter for sensitivity testing only",
+    "canopy_cover_fraction": "synthetic canopy cover proxy",
+    "burnable_mask": "derived synthetic mask; 1=burnable"
+  },
+  "landcover_codes": {
+    "10": "Tree cover",
+    "20": "Shrubland",
+    "30": "Grassland",
+    "40": "Cropland",
+    "50": "Built-up",
+    "60": "Bare/sparse vegetation",
+    "80": "Permanent water"
+  },
+  "weather_provenance": "SYNTHETIC deterministic 72-step scenario; not ERA5/observed weather.",
+  "units_provenance": "Synthetic test-unit capabilities; not real firefighting fleet specifications.",
+  "fire_events_provenance": "Scenarios are synthetic ignition setups; not historical fire observations.",
+  "reproducibility": "Run python scripts/generate_dev_dataset.py to regenerate with the same seed.",
+  "real_data_replacement": "Use scripts/download_public_layers.py after installing dependencies and having internet access. See docs/REAL_DATA_ACQUISITION.md."
+}

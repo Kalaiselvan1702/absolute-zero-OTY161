@@ -1,0 +1,40 @@
+{
+  "type": "FeatureCollection",
+  "name": "synthetic_development_extent_not_real_data",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "status": "SYNTHETIC_ANCHOR_ONLY",
+        "note": "Do not interpret synthetic arrays as actual measured layers."
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              76.66551067655911,
+              11.381240130321867
+            ],
+            [
+              76.72449525494487,
+              11.381240130321867
+            ],
+            [
+              76.72449525494487,
+              11.438756003262062
+            ],
+            [
+              76.66551067655911,
+              11.438756003262062
+            ],
+            [
+              76.66551067655911,
+              11.381240130321867
+            ]
+          ]
+        ]
+      }
+    }
+  ]
+}

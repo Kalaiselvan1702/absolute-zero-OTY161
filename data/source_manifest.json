@@ -1,0 +1,58 @@
+{
+  "dataset": "Absolute Zero FIRELINE Development Dataset v0.1",
+  "current_package_status": "SYNTHETIC_DEVELOPMENT_DATASET",
+  "real_data_downloaded_in_this_package": false,
+  "reason_real_data_not_bundled": "The execution environment used to assemble this package has no outbound DNS/network access to the public raster endpoints. Reproducible download scripts and acquisition instructions are included instead.",
+  "planned_real_sources": [
+    {
+      "layer": "elevation",
+      "product": "Copernicus DEM GLO-30 Public",
+      "provider": "Copernicus / AWS Open Data",
+      "url": "https://registry.opendata.aws/copernicus-dem/",
+      "bucket": "copernicus-dem-30m",
+      "nominal_tile_prefix": "Copernicus_DSM_COG_10_N11_00_E076_00_DEM/",
+      "native_resolution": "approximately 30 m",
+      "status": "NOT_DOWNLOADED; use scripts/download_public_layers.py",
+      "limitations": "Digital Surface Model, not bare-earth terrain; public GLO-30 coverage is not complete worldwide."
+    },
+    {
+      "layer": "land_cover",
+      "product": "ESA WorldCover 2021 v200 Map",
+      "provider": "ESA WorldCover",
+      "url": "https://esa-worldcover.org/en/data-access",
+      "bucket": "esa-worldcover",
+      "nominal_tile": "N09E075",
+      "prefix": "v200/2021/map/",
+      "native_resolution": "10 m",
+      "status": "NOT_DOWNLOADED; use scripts/download_public_layers.py",
+      "limitations": "Land-cover classes are not direct fuel-load or fuel-moisture measurements. License CC BY 4.0; required attribution in docs/REAL_DATA_ACQUISITION.md."
+    },
+    {
+      "layer": "historical_fire_detections",
+      "product": "NASA FIRMS VIIRS / MODIS active fire archive",
+      "provider": "NASA LANCE FIRMS",
+      "url": "https://firms.modaps.eosdis.nasa.gov/",
+      "status": "NOT_DOWNLOADED; requires free MAP_KEY; script scripts/download_firms_archive.py",
+      "limitations": "Satellite hotspot observations, not continuous fire perimeters or complete 100 m labels."
+    },
+    {
+      "layer": "weather",
+      "product": "ERA5-Land hourly reanalysis",
+      "provider": "Copernicus Climate Change Service / ECMWF",
+      "url": "https://cds.climate.copernicus.eu/datasets/reanalysis-era5-land",
+      "status": "NOT_DOWNLOADED; manual/API retrieval via CDS account required",
+      "limitations": "Approximately 0.1 degree and hourly; regional forcing only, not true 100 m weather."
+    },
+    {
+      "layer": "regional_fire_context",
+      "product": "FSI Archival Forest Fire Data",
+      "provider": "Forest Survey of India",
+      "url": "https://fsiforestfire.gov.in/ArchivalData/Search",
+      "status": "NOT_DOWNLOADED; use portal and inspect available time range/terms",
+      "limitations": "Coverage and geometry depend on archive product; inspect before modelling."
+    }
+  ],
+  "synthetic_layers": [
+    "elevation_m", "slope_deg", "aspect_deg", "landcover_code", "fuel_load_kg_m2", "fuel_moisture_pct", "canopy_cover_fraction", "burnable_mask", "weather_timeseries.csv", "firefighting_units.csv", "scenarios.json"
+  ]
+}
