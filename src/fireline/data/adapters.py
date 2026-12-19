@@ -416,6 +416,9 @@ class SyntheticDevAdapter:
 
 def create_default_registry() -> AdapterRegistry:
     """Create an AdapterRegistry pre-populated with bundled adapters."""
+    from fireline.data.real_adapter import RealGeospatialAdapter
+
     registry = AdapterRegistry()
     registry.register(SyntheticDevAdapter())
+    registry.register(RealGeospatialAdapter())
     return registry

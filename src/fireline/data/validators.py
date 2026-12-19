@@ -56,8 +56,33 @@ def _validate_layer(
         return
 
     arr = layer.data
-    if np.issubdtype(arr.dtype, np.number) and not np.isfinite(arr).all():
-        bad_count = int((~np.isfinite(arr)).sum())
+    mask = layer.valid_mask
+    if mask is not None:
+        valid_arr = arr[mask]
+        if layer.has_nodata:
+            findings.append(
+                ValidationFinding(
+                    code="LAYER_PARTIAL_COVERAGE",
+                    severity=FindingSeverity.WARNING,
+                    component="layers",
+                    message=(
+                        f"Layer {name!r} has partial valid coverage: "
+                        f"{layer.coverage_pct:.2f}% valid, {layer.nodata_pct:.2f}% nodata."
+                    ),
+                    details={
+                        "layer": name,
+                        "coverage_pct": round(layer.coverage_pct, 4),
+                        "nodata_pct": round(layer.nodata_pct, 4),
+                        "valid_cells": int(mask.sum()),
+                        "total_cells": int(mask.size),
+                    },
+                )
+            )
+    else:
+        valid_arr = arr
+
+    if np.issubdtype(arr.dtype, np.number) and valid_arr.size > 0 and not np.isfinite(valid_arr).all():
+        bad_count = int((~np.isfinite(valid_arr)).sum())
         findings.append(
             ValidationFinding(
                 code="LAYER_NON_FINITE_VALUES",
@@ -67,6 +92,9 @@ def _validate_layer(
                 details={"layer": name, "non_finite_count": bad_count},
             )
         )
+        return
+
+    if valid_arr.size == 0:
         return
 
     if name == "landcover_code":
@@ -80,14 +108,14 @@ def _validate_layer(
                     details={"layer": name, "dtype": str(arr.dtype)},
                 )
             )
-        elif (arr < 0).any():
+        elif (valid_arr < 0).any():
             findings.append(
                 ValidationFinding(
                     code="LAYER_VALUE_OUT_OF_RANGE",
                     severity=FindingSeverity.ERROR,
                     component="layers",
                     message="Layer 'landcover_code' contains negative class codes.",
-                    details={"layer": name, "min": int(arr.min())},
+                    details={"layer": name, "min": int(valid_arr.min())},
                 )
             )
         return
@@ -104,7 +132,7 @@ def _validate_layer(
                 )
             )
         else:
-            unique_vals = sorted(int(v) for v in np.unique(arr))
+            unique_vals = sorted(int(v) for v in np.unique(valid_arr))
             if not set(unique_vals).issubset({0, 1}):
                 findings.append(
                     ValidationFinding(
@@ -130,8 +158,8 @@ def _validate_layer(
             )
             return
         lo, hi = _FLOAT_RANGE_SPECS[name]
-        arr_min = float(arr.min())
-        arr_max = float(arr.max())
+        arr_min = float(valid_arr.min())
+        arr_max = float(valid_arr.max())
         if lo is not None and arr_min < lo:
             findings.append(
                 ValidationFinding(
@@ -520,21 +548,25 @@ def _diagnose_aspect_sign(
         return
     if dataset.aspect_deg.shape != dataset.grid.shape:
         return
-    if not (dataset.elevation_m.is_finite and dataset.aspect_deg.is_finite):
-        return
 
-    el = dataset.elevation_m.data.astype(np.float64)
-    raw_aspect = dataset.aspect_deg.data.astype(np.float64)
-    dzdy_south, dzdx = np.gradient(el, dataset.grid.cell_size_m, dataset.grid.cell_size_m)
+    el = dataset.elevation_m.data.astype(np.float64, copy=True)
+    if dataset.elevation_m.valid_mask is not None:
+        el[~dataset.elevation_m.valid_mask] = np.nan
+    raw_aspect = dataset.aspect_deg.data.astype(np.float64, copy=True)
+    if dataset.aspect_deg.valid_mask is not None:
+        raw_aspect[~dataset.aspect_deg.valid_mask] = np.nan
+
+    dx = abs(dataset.grid.transform[0])
+    dy = abs(dataset.grid.transform[4])
+    dzdy_south, dzdx = np.gradient(el, dy, dx)
     dzdy_north = -dzdy_south
     # Standard downslope aspect: steepest descent vector (-dzdx, -dzdy_north),
     # clockwise from true North (0=N, 90=E, 180=S, 270=W).
     std_downslope = (np.degrees(np.arctan2(-dzdx, -dzdy_north)) + 360.0) % 360.0
 
+    valid_mask = np.isfinite(raw_aspect) & np.isfinite(std_downslope)
     if dataset.slope_deg is not None and dataset.slope_deg.shape == dataset.grid.shape:
-        valid_mask = dataset.slope_deg.data > 1.0
-    else:
-        valid_mask = np.ones(dataset.grid.shape, dtype=bool)
+        valid_mask &= np.isfinite(dataset.slope_deg.data) & (dataset.slope_deg.data > 1.0)
     if not valid_mask.any():
         return
 

@@ -7,6 +7,12 @@ __pycache__/
 *.token
 data/source_data/*
 !data/source_data/.gitkeep
+data/raw/real/*
+!data/raw/real/.gitkeep
+data/processed/*
+!data/processed/.gitkeep
+data/manifests/*
+!data/manifests/.gitkeep
 
 # Generated Python packaging metadata
 *.egg-info/

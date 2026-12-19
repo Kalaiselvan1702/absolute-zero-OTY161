@@ -96,11 +96,11 @@ def test_dev_dataset_provenance_all_synthetic() -> None:
 
 def test_adapter_registry_custom_registration_and_extras(tmp_path: Path) -> None:
     registry = create_default_registry()
-    assert registry.list_adapters() == ["synthetic_dev"]
+    assert registry.list_adapters() == ["real_geospatial", "synthetic_dev"]
 
     mock = _MockAddonAdapter()
     registry.register(mock)
-    assert registry.list_adapters() == ["mock_custom_addon", "synthetic_dev"]
+    assert registry.list_adapters() == ["mock_custom_addon", "real_geospatial", "synthetic_dev"]
 
     with pytest.raises(ValueError):
         registry.register(mock)
