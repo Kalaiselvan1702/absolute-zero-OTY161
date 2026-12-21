@@ -60,7 +60,9 @@ def test_all_state_transition_rules() -> None:
         (CellState.UNBURNED, CellState.BURNING),
         (CellState.BURNING, CellState.BURNING),
         (CellState.BURNING, CellState.BURNED),
+        (CellState.BURNING, CellState.SUPPRESSED),
         (CellState.BURNED, CellState.BURNED),
+        (CellState.SUPPRESSED, CellState.SUPPRESSED),
     }
     for src in CellState:
         for dst in CellState:
@@ -70,9 +72,15 @@ def test_all_state_transition_rules() -> None:
     illegal_pairs = [
         (CellState.NON_BURNABLE, CellState.BURNING),
         (CellState.NON_BURNABLE, CellState.UNBURNED),
+        (CellState.NON_BURNABLE, CellState.SUPPRESSED),
         (CellState.BURNED, CellState.BURNING),
+        (CellState.BURNED, CellState.SUPPRESSED),
         (CellState.BURNING, CellState.UNBURNED),
         (CellState.UNBURNED, CellState.BURNED),
+        (CellState.UNBURNED, CellState.SUPPRESSED),
+        (CellState.SUPPRESSED, CellState.BURNING),
+        (CellState.SUPPRESSED, CellState.BURNED),
+        (CellState.SUPPRESSED, CellState.UNBURNED),
     ]
     for src, dst in illegal_pairs:
         prev = np.full((2, 2), int(src), dtype=np.uint8)

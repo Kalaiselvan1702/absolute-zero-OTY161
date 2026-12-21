@@ -87,6 +87,11 @@ from fireline.simulation.state import CellState, SimulationConfig, SimulationSta
 
 SOLVER_FORMULATION_NAME: str = "8-neighbour time-dependent minimum-travel-time approximation"
 
+# Numerical tolerances for continuous event-time ordering and progress persistence.
+_TIME_TOL: float = 1e-12
+_PROG_TOL: float = 1e-12
+_SUPPRESSION_WINDOW_TOL: float = 1e-9
+
 _NEIGHBOR_OFFSETS: tuple[tuple[str, int, int], ...] = (
     ("N", -1, 0),
     ("NE", -1, 1),
@@ -794,6 +799,93 @@ class PhysicsInformedSpreadModel:
             ros_grid[g.index, r_src_s:r_src_e, c_src_s:c_src_e] = bounded
         return ros_grid
 
+    @staticmethod
+    def _source_burnout_time(
+        t_0: float,
+        fuel_avail: float,
+        fuel_rate: float | None,
+        is_burning_src: bool,
+    ) -> float:
+        """Return continuous natural burnout elapsed time (min) for an active burning cell."""
+        if not is_burning_src or fuel_rate is None or fuel_rate <= 0.0:
+            return math.inf
+        return t_0 + max(0.0, float(fuel_avail)) / float(fuel_rate)
+
+    def _resolve_candidate_arrival(
+        self,
+        t_0: float,
+        prog_0: float,
+        dist_m: float,
+        rate: float,
+        *,
+        t_end: float,
+        t_sup: float,
+        t_burnout: float,
+        is_burning_src: bool,
+    ) -> float | None:
+        """Evaluate whether a directed link reaches its neighbour within the source active window.
+
+        Boundary conventions:
+            - Outer interval window: propagation requires ``t_cand <= t_end``.
+            - Suppression cutoff (strict pre-suppression): propagation requires
+              ``t_cand < t_sup - _TIME_TOL`` (if ``t_cand == t_sup``, suppression
+              extinguishes the front before target ignition commits).
+            - Natural fuel burnout: if ``t_burnout < t_cand - _TIME_TOL``, survival
+              past burnout follows ``params.front_persistence_policy`` evaluated
+              using the fractional progress reached at ``t_burnout``.
+        """
+        rem_dist = max(0.0, dist_m * (1.0 - prog_0))
+        t_cand = t_0 + rem_dist / rate
+        if t_cand > t_end:
+            return None
+        if t_sup <= t_end + _SUPPRESSION_WINDOW_TOL:
+            if t_sup <= t_0 + _TIME_TOL or t_cand > t_sup - _TIME_TOL:
+                return None
+        if is_burning_src and t_burnout < t_cand - _TIME_TOL:
+            burn_dt = max(0.0, t_burnout - t_0)
+            p_burn = prog_0 + (rate * burn_dt) / dist_m
+            policy = self.params.front_persistence_policy
+            if policy == FrontPersistencePolicy.CANCEL_ON_BURNOUT:
+                return None
+            if policy == FrontPersistencePolicy.PERSIST_PAST_BOUNDARY:
+                if p_burn < self.params.front_persistence_min_progress - _PROG_TOL:
+                    return None
+            elif policy == FrontPersistencePolicy.PERSIST_AFTER_LAUNCH:
+                if p_burn <= _PROG_TOL:
+                    return None
+        return t_cand
+
+    def _resolve_end_of_step_progress(
+        self,
+        t_0: float,
+        prog_0: float,
+        dist_m: float,
+        rate: float,
+        *,
+        t_end: float,
+        t_sup: float,
+        t_burnout: float,
+        is_burning_src: bool,
+    ) -> float:
+        """Compute end-of-interval persistent fractional link progress respecting cutoffs."""
+        if rate <= 0.0 or t_end <= t_0:
+            return 0.0
+        if t_sup <= t_end + _SUPPRESSION_WINDOW_TOL:
+            return 0.0
+        p_end = min(1.0 - _PROG_TOL, prog_0 + (rate * (t_end - t_0)) / dist_m)
+        if not is_burning_src or t_burnout >= t_end - _TIME_TOL:
+            return p_end
+        burn_dt = max(0.0, t_burnout - t_0)
+        p_burn = prog_0 + (rate * burn_dt) / dist_m
+        policy = self.params.front_persistence_policy
+        if policy == FrontPersistencePolicy.CANCEL_ON_BURNOUT:
+            return 0.0
+        if policy == FrontPersistencePolicy.PERSIST_PAST_BOUNDARY:
+            return p_end if p_burn >= self.params.front_persistence_min_progress - _PROG_TOL else 0.0
+        if policy == FrontPersistencePolicy.PERSIST_AFTER_LAUNCH:
+            return p_end if p_burn > _PROG_TOL else 0.0
+        return p_end
+
     def propose_spread(
         self,
         current_state: SimulationState,
@@ -882,6 +974,12 @@ class PhysicsInformedSpreadModel:
             elif policy == FrontPersistencePolicy.PERSIST_AFTER_LAUNCH:
                 pass
 
+        # Unconditionally cancel any outgoing edge progress from SUPPRESSED cells so
+        # extinguished fire fronts never continue propagating regardless of policy.
+        suppressed_now = current_state.cell_state == int(CellState.SUPPRESSED)
+        if suppressed_now.any():
+            self._edge_progress[:, suppressed_now] = 0.0
+
         # Register newly activated scheduled ignitions (step >= 1) at t_start.
         newly_scheduled = burning_now & (~np.isfinite(self._arrival_time))
         if newly_scheduled.any():
@@ -896,6 +994,11 @@ class PhysicsInformedSpreadModel:
                 model_name=self.model_name,
                 model_kind=self.model_kind,
                 metadata={"active_burning": 0, "persisting_fronts": 0, "arrived_this_interval": 0},
+                ignition_times_minutes=(
+                    np.full((rows, cols), np.inf, dtype=np.float64)
+                    if self.params.allow_substep_chaining
+                    else None
+                ),
             )
 
         ros_grid = self._compute_step_ros_grid(wind_speed, wind_from_deg, current_state)
@@ -914,12 +1017,34 @@ class PhysicsInformedSpreadModel:
             self._ros_step_samples += 1
 
         # Push initial candidate arrivals from BURNING cells and surviving persisting links.
+        # Every source cell (initial or secondary chained hop) enforces its own active
+        # burning window [t_0, min(t_sup, t_burnout)) with strict pre-suppression boundary
+        # convention (t_cand < t_sup - _TIME_TOL) and FrontPersistencePolicy at natural burnout.
+        cutoff_map = environment.suppression_cutoff_minutes
+        fuel_rate = environment.fuel_consumption_rate_kg_m2_per_min
+        suppressed_during_step = (
+            (np.isfinite(cutoff_map) & (cutoff_map <= t_end + _SUPPRESSION_WINDOW_TOL))
+            if cutoff_map is not None
+            else np.zeros((rows, cols), dtype=bool)
+        )
+        burned_out_midstep = np.zeros((rows, cols), dtype=bool)
+
         # Heap tuple: (t_cand, target_r, target_c, dir_idx, src_r, src_c)
         heap: list[tuple[float, int, int, int, int, int]] = []
         active_sources = burning_now | ((self._edge_progress > 0.0).any(axis=0))
         src_rs, src_cs = np.nonzero(active_sources)
         for sr, sc in zip(src_rs.tolist(), src_cs.tolist()):
             is_burning_src = bool(burning_now[sr, sc])
+            t_sup_src = (
+                float(cutoff_map[sr, sc])  # type: ignore[index]
+                if cutoff_map is not None and np.isfinite(cutoff_map[sr, sc])
+                else math.inf
+            )
+            t_burnout_src = self._source_burnout_time(
+                t_start, float(current_state.fuel_remaining[sr, sc]), fuel_rate, is_burning_src
+            )
+            if is_burning_src and t_burnout_src < t_end - _TIME_TOL:
+                burned_out_midstep[sr, sc] = True
             for g in self._geom:
                 prog = float(self._edge_progress[g.index, sr, sc])
                 if not is_burning_src and prog <= 0.0:
@@ -927,11 +1052,17 @@ class PhysicsInformedSpreadModel:
                 rate = float(ros_grid[g.index, sr, sc])
                 if rate <= 0.0:
                     continue
-                rem_dist = g.distance_m * (1.0 - prog)
-                if rem_dist <= 0.0:
-                    rem_dist = 0.0
-                t_cand = t_start + rem_dist / rate
-                if t_cand <= t_end:
+                t_cand = self._resolve_candidate_arrival(
+                    t_start,
+                    prog,
+                    g.distance_m,
+                    rate,
+                    t_end=t_end,
+                    t_sup=t_sup_src,
+                    t_burnout=t_burnout_src,
+                    is_burning_src=is_burning_src,
+                )
+                if t_cand is not None:
                     heapq.heappush(
                         heap,
                         (t_cand, sr + g.drow, sc + g.dcol, g.index, sr, sc),
@@ -957,6 +1088,16 @@ class PhysicsInformedSpreadModel:
             new_active_start_times[(tr, tc)] = t_cand
 
             if self.params.allow_substep_chaining and t_cand < t_end:
+                t_sup_sec = (
+                    float(cutoff_map[tr, tc])  # type: ignore[index]
+                    if cutoff_map is not None and np.isfinite(cutoff_map[tr, tc])
+                    else math.inf
+                )
+                t_burnout_sec = self._source_burnout_time(
+                    t_cand, float(current_state.fuel_remaining[tr, tc]), fuel_rate, True
+                )
+                if t_burnout_sec < t_end - _TIME_TOL:
+                    burned_out_midstep[tr, tc] = True
                 for g in self._geom:
                     rate = float(ros_grid[g.index, tr, tc])
                     if rate <= 0.0:
@@ -966,8 +1107,17 @@ class PhysicsInformedSpreadModel:
                         continue
                     if not unburned_now[nr, nc] or claimed[nr, nc]:
                         continue
-                    t_next = t_cand + g.distance_m / rate
-                    if t_next <= t_end and t_next < self._arrival_time[nr, nc]:
+                    t_next = self._resolve_candidate_arrival(
+                        t_cand,
+                        0.0,
+                        g.distance_m,
+                        rate,
+                        t_end=t_end,
+                        t_sup=t_sup_sec,
+                        t_burnout=t_burnout_sec,
+                        is_burning_src=True,
+                    )
+                    if t_next is not None and t_next < self._arrival_time[nr, nc]:
                         heapq.heappush(heap, (t_next, nr, nc, g.index, tr, tc))
 
         # Advance link progress over remaining interval duration for all incomplete links
@@ -991,28 +1141,97 @@ class PhysicsInformedSpreadModel:
                 & (ros_grid[g.index, r_src_s:r_src_e, c_src_s:c_src_e] > 0.0)
             )
             inc = ros_grid[g.index, r_src_s:r_src_e, c_src_s:c_src_e] * dt_min / g.distance_m
-            updated_p = np.minimum(1.0 - 1e-12, prev_p + inc)
+            updated_p = np.minimum(1.0 - _PROG_TOL, prev_p + inc)
             self._edge_progress[g.index, r_src_s:r_src_e, c_src_s:c_src_e] = np.where(
                 active_links, updated_p, 0.0
             )
 
-        # Sub-step fractional progress for cells that newly arrived at t_cand < t_end.
+        # Apply mid-interval burnout persistence rule to initially burning sources that
+        # exhausted their fuel strictly before t_end.
+        init_midstep_burnout = burning_now & burned_out_midstep & (~suppressed_during_step)
+        if init_midstep_burnout.any():
+            b_rs, b_cs = np.nonzero(init_midstep_burnout)
+            for sr, sc in zip(b_rs.tolist(), b_cs.tolist()):
+                t_burnout_src = self._source_burnout_time(
+                    t_start, float(current_state.fuel_remaining[sr, sc]), fuel_rate, True
+                )
+                t_sup_src = (
+                    float(cutoff_map[sr, sc])  # type: ignore[index]
+                    if cutoff_map is not None and np.isfinite(cutoff_map[sr, sc])
+                    else math.inf
+                )
+                for g in self._geom:
+                    nr, nc = sr + g.drow, sc + g.dcol
+                    if not (0 <= nr < rows and 0 <= nc < cols) or not still_unburned[nr, nc]:
+                        self._edge_progress[g.index, sr, sc] = 0.0
+                        continue
+                    rate = float(ros_grid[g.index, sr, sc])
+                    if rate <= 0.0:
+                        self._edge_progress[g.index, sr, sc] = 0.0
+                        continue
+                    # Reconstruct prog_0 before the vectorized increment above.
+                    inc_here = rate * dt_min / g.distance_m
+                    p_after = float(self._edge_progress[g.index, sr, sc])
+                    prog_0 = max(0.0, p_after - inc_here) if p_after > 0.0 else 0.0
+                    if p_after >= 1.0 - _PROG_TOL:
+                        # Recover exact prog_0 safely when clipped at 1 - _PROG_TOL.
+                        prog_0 = min(prog_0, 1.0 - _PROG_TOL)
+                    self._edge_progress[g.index, sr, sc] = self._resolve_end_of_step_progress(
+                        t_start,
+                        prog_0,
+                        g.distance_m,
+                        rate,
+                        t_end=t_end,
+                        t_sup=t_sup_src,
+                        t_burnout=t_burnout_src,
+                        is_burning_src=True,
+                    )
+
+        # Sub-step fractional progress for cells that newly arrived at t_cand < t_end,
+        # bounded by each secondary cell's own suppression and natural burnout cutoffs.
         if self.params.allow_substep_chaining and new_active_start_times:
             for (ar, ac), t_arr in new_active_start_times.items():
-                rem_time = t_end - t_arr
-                if rem_time <= 0.0:
+                if t_end <= t_arr:
                     continue
+                t_sup_sec = (
+                    float(cutoff_map[ar, ac])  # type: ignore[index]
+                    if cutoff_map is not None and np.isfinite(cutoff_map[ar, ac])
+                    else math.inf
+                )
+                t_burnout_sec = self._source_burnout_time(
+                    t_arr, float(current_state.fuel_remaining[ar, ac]), fuel_rate, True
+                )
                 for g in self._geom:
                     rate = float(ros_grid[g.index, ar, ac])
                     if rate <= 0.0:
                         continue
                     nr, nc = ar + g.drow, ac + g.dcol
                     if 0 <= nr < rows and 0 <= nc < cols and still_unburned[nr, nc]:
-                        self._edge_progress[g.index, ar, ac] = min(
-                            1.0 - 1e-12, (rate * rem_time) / g.distance_m
+                        self._edge_progress[g.index, ar, ac] = self._resolve_end_of_step_progress(
+                            t_arr,
+                            0.0,
+                            g.distance_m,
+                            rate,
+                            t_end=t_end,
+                            t_sup=t_sup_sec,
+                            t_burnout=t_burnout_sec,
+                            is_burning_src=True,
                         )
 
-        self._prev_burning_mask = burning_now.copy()
+        # Unconditionally clear outgoing fronts from cells suppressed during this step
+        # so they never persist into subsequent intervals.
+        if suppressed_during_step.any():
+            self._edge_progress[:, suppressed_during_step] = 0.0
+
+        self._prev_burning_mask = (
+            (burning_now | claimed) & (~suppressed_during_step) & (~burned_out_midstep)
+        )
+
+        step_ignition_times: np.ndarray | None = None
+        if self.params.allow_substep_chaining:
+            step_ignition_times = np.full((rows, cols), np.inf, dtype=np.float64)
+            for (ar, ac), t_arr in new_active_start_times.items():
+                step_ignition_times[ar, ac] = float(t_arr)
 
         return SpreadProposal(
             proposed_ignitions=claimed,
@@ -1027,6 +1246,7 @@ class PhysicsInformedSpreadModel:
                 "persisting_source_cells": int(persisting_mask.sum()),
                 "arrived_this_interval": int(claimed.sum()),
             },
+            ignition_times_minutes=step_ignition_times,
         )
 
     def has_active_fronts(self, state: SimulationState) -> bool:

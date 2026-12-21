@@ -24,17 +24,20 @@ class CellState(IntEnum):
     UNBURNED = 1
     BURNING = 2
     BURNED = 3
+    SUPPRESSED = 4
 
 
 LEGAL_TRANSITIONS: dict[CellState, frozenset[CellState]] = {
     CellState.NON_BURNABLE: frozenset({CellState.NON_BURNABLE}),
     CellState.UNBURNED: frozenset({CellState.UNBURNED, CellState.BURNING}),
-    CellState.BURNING: frozenset({CellState.BURNING, CellState.BURNED}),
+    CellState.BURNING: frozenset({CellState.BURNING, CellState.BURNED, CellState.SUPPRESSED}),
     CellState.BURNED: frozenset({CellState.BURNED}),
+    CellState.SUPPRESSED: frozenset({CellState.SUPPRESSED}),
 }
 
-# Precomputed 4x4 boolean lookup matrix for fast vectorized transition validation.
-_LEGAL_TRANSITION_MATRIX = np.zeros((4, 4), dtype=bool)
+# Precomputed 5x5 boolean lookup matrix for fast vectorized transition validation.
+_MAX_STATE_CODE = int(CellState.SUPPRESSED)
+_LEGAL_TRANSITION_MATRIX = np.zeros((_MAX_STATE_CODE + 1, _MAX_STATE_CODE + 1), dtype=bool)
 for _src, _dsts in LEGAL_TRANSITIONS.items():
     for _dst in _dsts:
         _LEGAL_TRANSITION_MATRIX[int(_src), int(_dst)] = True
@@ -63,7 +66,7 @@ def is_legal_transition(prev_state: CellState | int, next_state: CellState | int
     """Return True if transitioning prev_state -> next_state is permitted."""
     p = int(prev_state)
     n = int(next_state)
-    if not (0 <= p <= 3 and 0 <= n <= 3):
+    if not (0 <= p <= _MAX_STATE_CODE and 0 <= n <= _MAX_STATE_CODE):
         return False
     return bool(_LEGAL_TRANSITION_MATRIX[p, n])
 
@@ -82,7 +85,12 @@ def validate_state_transition(prev_grid: np.ndarray, next_grid: np.ndarray) -> N
             f"State grids must be integer dtype, got {prev_grid.dtype} and {next_grid.dtype}"
         )
 
-    out_of_domain = (prev_grid < 0) | (prev_grid > 3) | (next_grid < 0) | (next_grid > 3)
+    out_of_domain = (
+        (prev_grid < 0)
+        | (prev_grid > _MAX_STATE_CODE)
+        | (next_grid < 0)
+        | (next_grid > _MAX_STATE_CODE)
+    )
     if out_of_domain.any():
         bad_r, bad_c = np.nonzero(out_of_domain)
         samples = tuple(
@@ -124,6 +132,7 @@ class SimulationConfig:
     snapshot_interval: int = 1
     early_stop: bool = True
     simulation_id: str | None = None
+    enable_agents: bool = False
 
     def __post_init__(self) -> None:
         if self.horizon_steps <= 0:
@@ -171,6 +180,7 @@ class SimulationState:
     active_ignition_ids: tuple[str, ...] = ()
     seed: int = 0
     config: SimulationConfig | None = None
+    suppression_effort: np.ndarray | None = None
 
     def __post_init__(self) -> None:
         if self.step < 0 or self.elapsed_minutes < 0:
@@ -187,8 +197,8 @@ class SimulationState:
                 f"State array shape mismatch: cell_state={cs.shape}, "
                 f"fuel_remaining={fr.shape}, fuel_consumed={fc.shape}"
             )
-        if ((cs > 3)).any():
-            raise ValueError("cell_state contains values outside CellState [0..3]")
+        if (cs > _MAX_STATE_CODE).any():
+            raise ValueError(f"cell_state contains values outside CellState [0..{_MAX_STATE_CODE}]")
         if not (np.isfinite(fr).all() and np.isfinite(fc).all()):
             raise ValueError("fuel_remaining and fuel_consumed must be finite")
         if (fr < 0.0).any() or (fc < 0.0).any():
@@ -197,6 +207,21 @@ class SimulationState:
         nb = cs == int(CellState.NON_BURNABLE)
         if (fr[nb] != 0.0).any() or (fc[nb] != 0.0).any():
             raise ValueError("NON_BURNABLE cells must have zero fuel_remaining and fuel_consumed")
+
+        if self.suppression_effort is not None:
+            se = np.array(self.suppression_effort, dtype=np.float32, copy=True)
+            if se.shape != cs.shape:
+                raise ValueError(
+                    f"suppression_effort shape {se.shape} does not match cell_state {cs.shape}"
+                )
+            if not np.isfinite(se).all():
+                raise ValueError("suppression_effort must be finite")
+            if (se < 0.0).any():
+                raise ValueError("suppression_effort cannot be negative")
+            if (se[nb] != 0.0).any():
+                raise ValueError("NON_BURNABLE cells must have zero suppression_effort")
+            se.setflags(write=False)
+            object.__setattr__(self, "suppression_effort", se)
 
         cs.setflags(write=False)
         fr.setflags(write=False)
@@ -225,6 +250,10 @@ class SimulationState:
     @property
     def burned_count(self) -> int:
         return int((self.cell_state == int(CellState.BURNED)).sum())
+
+    @property
+    def suppressed_count(self) -> int:
+        return int((self.cell_state == int(CellState.SUPPRESSED)).sum())
 
 
 def initialize_simulation_state(

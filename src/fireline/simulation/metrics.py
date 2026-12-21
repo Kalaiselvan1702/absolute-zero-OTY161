@@ -53,16 +53,26 @@ class SimulationMetrics:
     fuel_mass_relative_error: float = 0.0
     fuel_mass_tolerance_kg: float = 1.0
     fuel_mass_within_tolerance: bool = True
+    suppressed_cells: int = 0
+    simulated_suppressed_area_ha: float = 0.0
+    suppression_capacity_consumed_units: float = 0.0
+    targets_suppressed_count: int = 0
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "model_label": self.model_label,
             "burning_cells": self.burning_cells,
             "burned_cells": self.burned_cells,
+            "suppressed_cells": self.suppressed_cells,
             "unburned_cells": self.unburned_cells,
             "non_burnable_cells": self.non_burnable_cells,
             "total_affected_cells": self.total_affected_cells,
             "simulated_burned_area_ha": round(self.simulated_burned_area_ha, 4),
+            "simulated_suppressed_area_ha": round(self.simulated_suppressed_area_ha, 4),
+            "suppression_capacity_consumed_units": round(
+                self.suppression_capacity_consumed_units, 4
+            ),
+            "targets_suppressed_count": self.targets_suppressed_count,
             "initial_fuel_mass_kg": round(self.initial_fuel_mass_kg, 2),
             "initial_fuel_mass_tonnes": round(self.initial_fuel_mass_tonnes, 4),
             "fuel_consumed_mass_kg": round(self.fuel_consumed_mass_kg, 2),
@@ -95,14 +105,18 @@ def compute_simulation_metrics(
     steps_executed: int,
     completion_reason: CompletionReason,
     model_label: str,
+    suppression_capacity_consumed_units: float = 0.0,
+    targets_suppressed_count: int = 0,
 ) -> SimulationMetrics:
     """Compute mass-consistent metrics strictly from initial/final states and records."""
     burning = final_state.burning_count
     burned = final_state.burned_count
+    suppressed = final_state.suppressed_count
     unburned = final_state.unburned_count
     non_burnable = final_state.non_burnable_count
-    total_affected = burning + burned
+    total_affected = burning + burned + suppressed
     burned_area_ha = float(burned) * grid.cell_area_ha
+    suppressed_area_ha = float(suppressed) * grid.cell_area_ha
 
     initial_mass_kg = compute_fuel_mass_kg(initial_state.fuel_remaining, grid)
     consumed_mass_kg = compute_fuel_mass_kg(final_state.fuel_consumed, grid)
@@ -151,4 +165,8 @@ def compute_simulation_metrics(
         fuel_mass_relative_error=rel_err,
         fuel_mass_tolerance_kg=tol_kg,
         fuel_mass_within_tolerance=within_tol,
+        suppressed_cells=suppressed,
+        simulated_suppressed_area_ha=suppressed_area_ha,
+        suppression_capacity_consumed_units=float(suppression_capacity_consumed_units),
+        targets_suppressed_count=int(targets_suppressed_count),
     )

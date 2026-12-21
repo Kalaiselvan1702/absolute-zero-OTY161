@@ -62,15 +62,13 @@ class StochasticNeighborBaselineSpread:
         environment: SpreadEnvironment,
         rng: np.random.Generator,
     ) -> SpreadProposal:
-        burning = (current_state.cell_state == int(CellState.BURNING)).astype(np.uint8)
+        burning_bool = current_state.cell_state == int(CellState.BURNING)
         eligible = (
             (current_state.cell_state == int(CellState.UNBURNED))
             & (current_state.fuel_remaining > np.float32(0.0))
         )
 
-        # Always draw once per step? Wait: draw only when at least one burning cell exists
-        # so zero-fire steps don't alter RNG state unnecessarily; still deterministic.
-        if not burning.any() or self.spread_probability_per_step == 0.0:
+        if not burning_bool.any() or self.spread_probability_per_step == 0.0:
             proposed = np.zeros(current_state.shape, dtype=bool)
             return SpreadProposal(
                 proposed_ignitions=proposed,
@@ -83,8 +81,25 @@ class StochasticNeighborBaselineSpread:
                 },
             )
 
-        neighbor_counts = convolve(burning, _MOORE_KERNEL, mode="constant", cval=0)
-        candidates = eligible & (neighbor_counts > 0)
+        cutoff_map = environment.suppression_cutoff_minutes
+        if cutoff_map is None:
+            neighbor_counts = convolve(
+                burning_bool.astype(np.uint8), _MOORE_KERNEL, mode="constant", cval=0
+            )
+            eff_counts = neighbor_counts.astype(np.float64)
+            candidates = eligible & (neighbor_counts > 0)
+        else:
+            dt = float(environment.grid.step_minutes)
+            t_start = float(environment.elapsed_minutes)
+            active_frac = np.where(
+                burning_bool,
+                np.clip((cutoff_map - t_start) / dt, 0.0, 1.0),
+                0.0,
+            )
+            eff_counts = convolve(
+                active_frac, _MOORE_KERNEL.astype(np.float64), mode="constant", cval=0.0
+            )
+            candidates = eligible & (eff_counts > 1e-12)
 
         p = self.spread_probability_per_step
         if p == 1.0:
@@ -92,7 +107,7 @@ class StochasticNeighborBaselineSpread:
         else:
             ignite_prob = np.where(
                 candidates,
-                1.0 - np.power(1.0 - p, neighbor_counts.astype(np.float64)),
+                1.0 - np.power(1.0 - p, eff_counts),
                 0.0,
             )
             draws = rng.random(current_state.shape)

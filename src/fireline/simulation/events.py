@@ -17,6 +17,7 @@ class SimulationEventType(str, Enum):
     CELL_IGNITED = "CELL_IGNITED"
     FUEL_CONSUMED = "FUEL_CONSUMED"
     CELL_BURNED_OUT = "CELL_BURNED_OUT"
+    CELL_SUPPRESSED = "CELL_SUPPRESSED"
     SIMULATION_COMPLETED = "SIMULATION_COMPLETED"
     SIMULATION_TERMINATED = "SIMULATION_TERMINATED"
 
@@ -75,19 +76,28 @@ class SimulationSnapshot:
     mean_burnable_fuel_remaining_kg_m2: float
     simulated_burned_area_ha: float
     active_ignition_count: int
+    suppressed_count: int = 0
+    simulated_suppressed_area_ha: float = 0.0
+    unit_snapshots: tuple[dict[str, Any], ...] = ()
 
     def __post_init__(self) -> None:
         arr = np.array(self.cell_state, dtype=np.uint8, copy=True)
         arr.setflags(write=False)
         object.__setattr__(self, "cell_state", arr)
+        object.__setattr__(
+            self,
+            "unit_snapshots",
+            tuple(dict(u) for u in self.unit_snapshots),
+        )
 
     def to_summary_dict(self) -> dict[str, Any]:
-        return {
+        out: dict[str, Any] = {
             "simulation_id": self.simulation_id,
             "step": self.step,
             "elapsed_minutes": self.elapsed_minutes,
             "burning_count": self.burning_count,
             "burned_count": self.burned_count,
+            "suppressed_count": self.suppressed_count,
             "unburned_count": self.unburned_count,
             "non_burnable_count": self.non_burnable_count,
             "fuel_consumed_mass_kg": round(self.fuel_consumed_mass_kg, 2),
@@ -98,5 +108,9 @@ class SimulationSnapshot:
                 self.mean_burnable_fuel_remaining_kg_m2, 6
             ),
             "simulated_burned_area_ha": round(self.simulated_burned_area_ha, 4),
+            "simulated_suppressed_area_ha": round(self.simulated_suppressed_area_ha, 4),
             "active_ignition_count": self.active_ignition_count,
         }
+        if self.unit_snapshots:
+            out["unit_count"] = len(self.unit_snapshots)
+        return out

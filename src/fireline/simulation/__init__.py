@@ -20,12 +20,14 @@ from fireline.simulation.events import (
 from fireline.simulation.fuel import (
     FUEL_MASS_ABS_TOL_KG,
     FUEL_MASS_REL_TOL,
+    IntervalFuelAccountingResult,
     compute_fuel_consumption,
     compute_fuel_mass_kg,
     compute_fuel_mass_tonnes,
     compute_mean_burnable_density_kg_m2,
     evaluate_fuel_mass_conservation,
     initialize_fuel_arrays,
+    integrate_interval_fuel_consumption,
 )
 from fireline.simulation.ignitions import (
     IgnitionEvent,
@@ -95,6 +97,7 @@ __all__ = [
     "FuelPolicy",
     "IgnitionEvent",
     "IgnitionStatus",
+    "IntervalFuelAccountingResult",
     "InvalidStateTransitionError",
     "LEGAL_TRANSITIONS",
     "NeighborDirectionSpec",
@@ -142,6 +145,7 @@ __all__ = [
     "evaluate_neighbor_links",
     "initialize_fuel_arrays",
     "initialize_simulation_state",
+    "integrate_interval_fuel_consumption",
     "is_legal_transition",
     "resolve_step_ignitions",
     "run_sensitivity_analysis",

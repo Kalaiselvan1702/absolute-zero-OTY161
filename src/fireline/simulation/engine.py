@@ -9,9 +9,14 @@ Unambiguous interval-start timing convention:
     - A scheduled ignition at step `k` activates at the start of interval
       `[k*dt, (k+1)*dt)` and CAN propagate and consume fuel during that interval
       (zero unintended one-step delay).
-    - Cells ignited by spread during `[k*dt, (k+1)*dt)` transition to `BURNING`
-      only in the committed state at `step = k + 1` (`t = (k+1)*dt`), so they
-      NEVER cascade again within the same interval.
+    - Discrete step-boundary spread models (e.g., StochasticNeighborBaselineSpread,
+      or PhysicsInformedSpreadModel with allow_substep_chaining=False) leave
+      ``SpreadProposal.ignition_times_minutes=None``: newly reached cells activate
+      at `step = k + 1` (`t = (k+1)*dt`) with zero same-interval cascade or burn.
+    - Continuous sub-step arrival models (PhysicsInformedSpreadModel with
+      allow_substep_chaining=True) supply exact ``ignition_times_minutes`` so the
+      engine integrates per-cell fuel combustion over
+      ``[t_ign, min(t_end, t_sup, t_burnout)]`` consistently with propagation.
 """
 from __future__ import annotations
 
@@ -34,10 +39,10 @@ from fireline.simulation.events import (
     SimulationSnapshot,
 )
 from fireline.simulation.fuel import (
-    compute_fuel_consumption,
     compute_fuel_mass_kg,
     compute_fuel_mass_tonnes,
     compute_mean_burnable_density_kg_m2,
+    integrate_interval_fuel_consumption,
 )
 from fireline.simulation.ignitions import (
     IgnitionEvent,
@@ -63,13 +68,16 @@ def _derive_simulation_id(
     scenario_id: str | None,
     config: SimulationConfig,
     spread_model_name: str,
+    *,
+    agents_active: bool = False,
 ) -> str:
     if config.simulation_id:
         return config.simulation_id
+    agent_tag = "|agents_v1" if agents_active else ""
     payload = (
         f"{dataset_name}|{scenario_id}|{config.seed}|{config.horizon_steps}|"
         f"{config.step_minutes}|{config.fuel_policy.value}|{config.ignition_policy.value}|"
-        f"{spread_model_name}|interval_start_v2"
+        f"{spread_model_name}|interval_start_v2{agent_tag}"
     )
     digest = hashlib.sha256(payload.encode("utf-8")).hexdigest()[:12]
     return f"sim_{digest}"
@@ -79,8 +87,11 @@ def _make_snapshot(
     simulation_id: str,
     state: SimulationState,
     grid: GridSpec,
+    *,
+    unit_snapshots: tuple[dict[str, Any], ...] = (),
 ) -> SimulationSnapshot:
     burned = state.burned_count
+    suppressed = state.suppressed_count
     consumed_kg = compute_fuel_mass_kg(state.fuel_consumed, grid)
     remaining_kg = compute_fuel_mass_kg(state.fuel_remaining, grid)
     mean_rem_density = compute_mean_burnable_density_kg_m2(
@@ -102,6 +113,9 @@ def _make_snapshot(
         mean_burnable_fuel_remaining_kg_m2=mean_rem_density,
         simulated_burned_area_ha=float(burned) * grid.cell_area_ha,
         active_ignition_count=len(state.active_ignition_ids),
+        suppressed_count=suppressed,
+        simulated_suppressed_area_ha=float(suppressed) * grid.cell_area_ha,
+        unit_snapshots=unit_snapshots,
     )
 
 
@@ -191,6 +205,7 @@ def _activate_scheduled_ignitions(
         active_ignition_ids=tuple(active_ids),
         seed=cfg.seed,
         config=cfg,
+        suppression_effort=state.suppression_effort,
     )
 
 
@@ -219,6 +234,10 @@ class SimulationResult:
     effective_model_config: dict[str, Any] = field(default_factory=dict)
     environmental_forcing_summary: dict[str, Any] = field(default_factory=dict)
     model_limitations: tuple[str, ...] = ()
+    agents_enabled: bool = False
+    agent_events: tuple[Any, ...] = ()
+    final_agent_states: dict[str, Any] = field(default_factory=dict)
+    agent_summary: dict[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         if self.arrival_time_minutes is not None:
@@ -234,6 +253,9 @@ class SimulationResult:
             dict(self.environmental_forcing_summary),
         )
         object.__setattr__(self, "model_limitations", tuple(self.model_limitations))
+        object.__setattr__(self, "agent_events", tuple(self.agent_events))
+        object.__setattr__(self, "final_agent_states", dict(self.final_agent_states))
+        object.__setattr__(self, "agent_summary", dict(self.agent_summary))
 
     def summary(self) -> dict[str, Any]:
         """Return compact JSON-serializable summary with explicit physical units."""
@@ -252,12 +274,15 @@ class SimulationResult:
             "snapshot_count": len(self.snapshots),
             "event_count": len(self.events),
             "initial_burning_cells": self.initial_state.burning_count,
+            "agents_enabled": self.agents_enabled,
             "metrics": self.metrics.to_dict(),
         }
         if self.spread_diagnostics:
             out["spread_diagnostics"] = dict(self.spread_diagnostics)
         if self.effective_model_config:
             out["calibration_status"] = self.effective_model_config.get("calibration_status")
+        if self.agent_summary:
+            out["agent_summary"] = dict(self.agent_summary)
         return out
 
     def to_json_summary(self) -> str:
@@ -271,13 +296,28 @@ def run_simulation(
     ignitions: Sequence[IgnitionEvent] | None = None,
     config: SimulationConfig | None = None,
     spread_model: SpreadModel | None = None,
+    enable_agents: bool | None = None,
+    agent_config: Any | None = None,
+    units: Sequence[Any] | None = None,
+    dispatch_policy: Any | None = None,
+    suppression_cutoff_minutes: np.ndarray | None = None,
 ) -> SimulationResult:
-    """Execute a deterministic baseline simulation with interval-start ignition activation."""
+    """Execute a deterministic simulation with optional multi-agent firefighting."""
     cfg = config or SimulationConfig(
         horizon_steps=dataset.grid.horizon_steps,
         step_minutes=dataset.grid.step_minutes,
     )
+    external_cutoff_grid: np.ndarray | None = None
+    if suppression_cutoff_minutes is not None:
+        ext_cut = np.array(suppression_cutoff_minutes, dtype=np.float64, copy=True)
+        if ext_cut.shape != dataset.grid.shape:
+            raise ValueError(
+                f"suppression_cutoff_minutes shape {ext_cut.shape} must match "
+                f"grid shape {dataset.grid.shape}"
+            )
+        external_cutoff_grid = ext_cut
     model: SpreadModel = spread_model or StochasticNeighborBaselineSpread()
+    agents_active = bool(cfg.enable_agents if enable_agents is None else enable_agents)
 
     if scenario is not None and ignitions is not None:
         raise ValueError("Provide either 'scenario' or 'ignitions', not both.")
@@ -302,10 +342,37 @@ def run_simulation(
         scheduled_events = ()
 
     sim_id = _derive_simulation_id(
-        dataset.dataset_name, scenario_id, cfg, model.model_name
+        dataset.dataset_name,
+        scenario_id,
+        cfg,
+        model.model_name,
+        agents_active=agents_active,
     )
     base_state, fuel_provenance = initialize_simulation_state(dataset, cfg)
     rng = np.random.default_rng(cfg.seed)
+
+    controller: Any | None = None
+    if agents_active:
+        from fireline.agents.controller import MultiAgentController
+
+        unit_specs = units if units is not None else dataset.units
+        controller = MultiAgentController(
+            unit_specs,
+            dataset,
+            config=agent_config,
+            dispatch_policy=dispatch_policy,
+        )
+        base_state = SimulationState(
+            step=base_state.step,
+            elapsed_minutes=base_state.elapsed_minutes,
+            cell_state=base_state.cell_state,
+            fuel_remaining=base_state.fuel_remaining,
+            fuel_consumed=base_state.fuel_consumed,
+            active_ignition_ids=base_state.active_ignition_ids,
+            seed=base_state.seed,
+            config=base_state.config,
+            suppression_effort=controller.suppression_effort,
+        )
 
     events_log: list[SimulationEvent] = [
         SimulationEvent(
@@ -369,7 +436,12 @@ def run_simulation(
     )
 
     snapshots: list[SimulationSnapshot] = [
-        _make_snapshot(sim_id, initial_state, dataset.grid)
+        _make_snapshot(
+            sim_id,
+            initial_state,
+            dataset.grid,
+            unit_snapshots=(controller.unit_snapshots() if controller is not None else ()),
+        )
     ]
 
     if hasattr(model, "initialize_run"):
@@ -414,7 +486,31 @@ def run_simulation(
                     events_log=events_log,
                 )
 
-            # 2. Propose spread strictly from interval_start_state (no same-interval cascade).
+            # Stages 1-4 (when agents enabled): dispatch, movement, suppression effort & event times.
+            pre_out = None
+            suppression_cutoff_grid: np.ndarray | None = (
+                external_cutoff_grid.copy() if external_cutoff_grid is not None else None
+            )
+            if controller is not None:
+                pre_out = controller.step_pre_spread(
+                    interval_start_state,
+                    step=step_idx,
+                    elapsed_start=float(elapsed_start),
+                    dt_minutes=float(cfg.step_minutes),
+                    fuel_consumption_rate_kg_m2_per_min=cfg.fuel_consumption_rate_kg_m2_per_min,
+                )
+                if pre_out.suppression_completion_minutes:
+                    if suppression_cutoff_grid is None:
+                        suppression_cutoff_grid = np.full(
+                            interval_start_state.shape, np.inf, dtype=np.float64
+                        )
+                    for (sr, sc), t_sup in pre_out.suppression_completion_minutes.items():
+                        suppression_cutoff_grid[sr, sc] = min(
+                            float(suppression_cutoff_grid[sr, sc]), float(t_sup)
+                        )
+
+            # Stage 5: Propose spread strictly from interval_start_state, supplying exact
+            # suppression_cutoff_minutes so pre-suppression spread is NEVER retroactively cancelled.
             weather_step = None
             if (
                 dataset.weather is not None
@@ -427,6 +523,8 @@ def run_simulation(
                 step=step_idx,
                 elapsed_minutes=elapsed_start,
                 weather_step=weather_step,
+                suppression_cutoff_minutes=suppression_cutoff_grid,
+                fuel_consumption_rate_kg_m2_per_min=cfg.fuel_consumption_rate_kg_m2_per_min,
             )
             proposal = model.propose_spread(interval_start_state, env, rng)
             if proposal.proposed_ignitions.shape != interval_start_state.shape:
@@ -441,20 +539,29 @@ def run_simulation(
             )
             spread_ignited = eligible_unburned & proposal.proposed_ignitions
 
-            # 3. Consume fuel strictly on cells burning at interval start.
-            next_fuel_rem, next_fuel_cons, step_burned, exhausted_mask = compute_fuel_consumption(
+            # Unified per-cell fuel integration covering interval-start BURNING cells,
+            # sub-step newly ignited cells (when ignition_times_minutes is supplied),
+            # natural fuel burnout, and mid-interval suppression cutoffs.
+            acct = integrate_interval_fuel_consumption(
                 interval_start_state.cell_state,
                 interval_start_state.fuel_remaining,
                 interval_start_state.fuel_consumed,
                 rate_kg_m2_per_min=cfg.fuel_consumption_rate_kg_m2_per_min,
-                step_minutes=cfg.step_minutes,
+                t_start_minutes=float(elapsed_start),
+                t_end_minutes=float(elapsed_end),
+                spread_ignited_mask=spread_ignited,
+                ignition_times_minutes=proposal.ignition_times_minutes,
+                suppression_cutoff_minutes=suppression_cutoff_grid,
             )
+            validate_state_transition(interval_start_state.cell_state, acct.mid_cell_state)
+            validate_state_transition(acct.mid_cell_state, acct.next_cell_state)
 
-            # 4. Build and validate immutable next_state (step = step_idx + 1).
-            next_cell_state = interval_start_state.cell_state.copy()
-            next_cell_state[spread_ignited] = int(CellState.BURNING)
-            next_cell_state[exhausted_mask] = int(CellState.BURNED)
-            validate_state_transition(interval_start_state.cell_state, next_cell_state)
+            next_fuel_rem = acct.next_fuel_remaining
+            next_fuel_cons = acct.next_fuel_consumed
+            step_burned = acct.step_fuel_consumed
+            exhausted_mask = acct.exhausted_mask
+            suppressed_final_mask = acct.suppressed_mask
+            next_cell_state = acct.next_cell_state
 
             next_state = SimulationState(
                 step=step_idx + 1,
@@ -465,11 +572,28 @@ def run_simulation(
                 active_ignition_ids=tuple(active_ids),
                 seed=cfg.seed,
                 config=cfg,
+                suppression_effort=(
+                    pre_out.suppression_effort_grid if pre_out is not None else None
+                ),
             )
+
+            # Stage 6 (when agents enabled): invalidate burned/suppressed targets & tick cooldowns.
+            if controller is not None:
+                controller.step_post_spread(
+                    next_state,
+                    step=step_idx,
+                    elapsed_end=float(elapsed_end),
+                    dt_minutes=float(cfg.step_minutes),
+                )
 
             # 5. Deterministic row-major event logging at interval end boundary.
             ign_rows, ign_cols = np.nonzero(spread_ignited)
             for r, c in zip(ign_rows.tolist(), ign_cols.tolist()):
+                ign_meta: dict[str, Any] = {"cause": "spread_proposal", "model": model.model_name}
+                if proposal.ignition_times_minutes is not None:
+                    ign_meta["ignition_time_minutes"] = round(
+                        float(acct.ignition_time_minutes[r, c]), 6
+                    )
                 events_log.append(
                     SimulationEvent(
                         event_type=SimulationEventType.CELL_IGNITED,
@@ -478,7 +602,7 @@ def run_simulation(
                         row=r,
                         col=c,
                         event_id=f"cell:{r},{c}",
-                        metadata={"cause": "spread_proposal", "model": model.model_name},
+                        metadata=ign_meta,
                     )
                 )
 
@@ -500,6 +624,27 @@ def run_simulation(
                     )
                 )
 
+            sup_rows, sup_cols = np.nonzero(suppressed_final_mask)
+            for r, c in zip(sup_rows.tolist(), sup_cols.tolist()):
+                events_log.append(
+                    SimulationEvent(
+                        event_type=SimulationEventType.CELL_SUPPRESSED,
+                        step=step_idx + 1,
+                        elapsed_minutes=elapsed_end,
+                        row=r,
+                        col=c,
+                        event_id=f"cell:{r},{c}",
+                        metadata={
+                            "effort_units": (
+                                round(float(pre_out.suppression_effort_grid[r, c]), 6)
+                                if pre_out is not None
+                                else None
+                            ),
+                            "remaining_fuel_kg_m2": round(float(next_fuel_rem[r, c]), 6),
+                        },
+                    )
+                )
+
             out_rows, out_cols = np.nonzero(exhausted_mask)
             for r, c in zip(out_rows.tolist(), out_cols.tolist()):
                 events_log.append(
@@ -516,7 +661,14 @@ def run_simulation(
             current_state = next_state
 
             if (step_idx + 1) % cfg.snapshot_interval == 0:
-                snapshots.append(_make_snapshot(sim_id, current_state, dataset.grid))
+                snapshots.append(
+                    _make_snapshot(
+                        sim_id,
+                        current_state,
+                        dataset.grid,
+                        unit_snapshots=(controller.unit_snapshots() if controller is not None else ()),
+                    )
+                )
 
             has_future_ignitions = any(s > step_idx for s in by_step)
             has_persisting_fronts = (
@@ -552,7 +704,14 @@ def run_simulation(
             )
 
     if snapshots[-1].step != current_state.step:
-        snapshots.append(_make_snapshot(sim_id, current_state, dataset.grid))
+        snapshots.append(
+            _make_snapshot(
+                sim_id,
+                current_state,
+                dataset.grid,
+                unit_snapshots=(controller.unit_snapshots() if controller is not None else ()),
+            )
+        )
 
     metrics = compute_simulation_metrics(
         initial_state,
@@ -562,6 +721,14 @@ def run_simulation(
         steps_executed=steps_executed,
         completion_reason=completion_reason,
         model_label=f"{model.model_name} ({model.model_kind})",
+        suppression_capacity_consumed_units=(
+            controller.total_capacity_consumed if controller is not None else 0.0
+        ),
+        targets_suppressed_count=(
+            controller.targets_suppressed_count
+            if controller is not None
+            else int(current_state.suppressed_count)
+        ),
     )
 
     arrival_map = (
@@ -617,4 +784,8 @@ def run_simulation(
         effective_model_config=eff_cfg,
         environmental_forcing_summary=forcing_sum,
         model_limitations=limitations,
+        agents_enabled=agents_active,
+        agent_events=(tuple(controller.events) if controller is not None else ()),
+        final_agent_states=(dict(controller.states) if controller is not None else {}),
+        agent_summary=(controller.summary() if controller is not None else {}),
     )
