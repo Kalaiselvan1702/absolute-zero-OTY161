@@ -84,12 +84,18 @@ def derive_slope_and_aspect(
     coverage_pct = round(100.0 * float(valid_mask.mean()), 4)
     nodata_pct = round(max(0.0, 100.0 - coverage_pct), 4)
     src_prov = elevation.provenance
+    if src_prov.kind == ProvenanceKind.SYNTHETIC:
+        derived_kind = ProvenanceKind.SYNTHETIC
+    elif src_prov.kind == ProvenanceKind.ESTIMATED:
+        derived_kind = ProvenanceKind.ESTIMATED
+    else:
+        derived_kind = ProvenanceKind.DERIVED
     step_tag = "finite_difference_terrain_derivatives(downslope_clockwise_from_north)"
     processing_ts = datetime.now(timezone.utc).isoformat()
     target_res_str = f"{dx:.1f} m x {dy:.1f} m"
 
     slope_prov = LayerProvenance(
-        kind=ProvenanceKind.DERIVED,
+        kind=derived_kind,
         source_name=f"Derived from {src_prov.source_name}",
         source_identifier=src_prov.source_identifier,
         source_url=src_prov.source_url,
@@ -116,7 +122,7 @@ def derive_slope_and_aspect(
         license_name=src_prov.license_name,
     )
     aspect_prov = LayerProvenance(
-        kind=ProvenanceKind.DERIVED,
+        kind=derived_kind,
         source_name=f"Derived from {src_prov.source_name}",
         source_identifier=src_prov.source_identifier,
         source_url=src_prov.source_url,

@@ -1,4 +1,15 @@
-"""FIRELINE deterministic baseline fire-state simulation kernel (Phase 3)."""
+"""FIRELINE deterministic & reduced-order physics-informed simulation kernels (Phases 3-4)."""
+from fireline.simulation.controlled_scenarios import (
+    ALLOWED_OVERRIDE_PROVENANCE_KINDS,
+    apply_controlled_layer_override,
+    apply_controlled_weather_override,
+    build_controlled_base_dataset,
+    build_scenario_a_flat_zero_wind,
+    build_scenario_b_cardinal_wind,
+    build_scenario_c_planar_slope,
+    build_scenario_d_fuel_moisture,
+    summarize_scenario_provenance,
+)
 from fireline.simulation.engine import SimulationResult, run_simulation
 from fireline.simulation.events import (
     CompletionReason,
@@ -7,10 +18,13 @@ from fireline.simulation.events import (
     SimulationSnapshot,
 )
 from fireline.simulation.fuel import (
+    FUEL_MASS_ABS_TOL_KG,
+    FUEL_MASS_REL_TOL,
     compute_fuel_consumption,
     compute_fuel_mass_kg,
     compute_fuel_mass_tonnes,
     compute_mean_burnable_density_kg_m2,
+    evaluate_fuel_mass_conservation,
     initialize_fuel_arrays,
 )
 from fireline.simulation.ignitions import (
@@ -21,12 +35,41 @@ from fireline.simulation.ignitions import (
     validate_unique_ignition_ids,
 )
 from fireline.simulation.metrics import SimulationMetrics, compute_simulation_metrics
+from fireline.simulation.physics_params import (
+    PARAMETER_PROVENANCE_CATALOG,
+    EstimatedFuelWeatherProfile,
+    FrontPersistencePolicy,
+    ParameterProvenanceKind,
+    PhysicsInputMode,
+    PhysicsSpreadParameters,
+    SimulationCapabilityReport,
+    assess_physics_capabilities,
+)
+from fireline.simulation.sensitivity import (
+    DEFAULT_SENSITIVITY_PARAMETERS,
+    ParameterRangeSpec,
+    SensitivityAnalysisReport,
+    SensitivityCaseResult,
+    run_sensitivity_analysis,
+)
 from fireline.simulation.spread_base import (
     SpreadEnvironment,
     SpreadModel,
     SpreadProposal,
 )
 from fireline.simulation.spread_baseline import StochasticNeighborBaselineSpread
+from fireline.simulation.spread_physics import (
+    SOLVER_FORMULATION_NAME,
+    DirectionalLinkDiagnostic,
+    NeighborDirectionSpec,
+    PhysicsInformedSpreadModel,
+    compute_fuel_factor,
+    compute_moisture_factor,
+    compute_neighbor_geometry,
+    compute_slope_factor,
+    compute_wind_factor,
+    evaluate_neighbor_links,
+)
 from fireline.simulation.state import (
     LEGAL_TRANSITIONS,
     CellState,
@@ -40,13 +83,31 @@ from fireline.simulation.state import (
 )
 
 __all__ = [
+    "ALLOWED_OVERRIDE_PROVENANCE_KINDS",
     "CellState",
     "CompletionReason",
+    "DEFAULT_SENSITIVITY_PARAMETERS",
+    "DirectionalLinkDiagnostic",
+    "EstimatedFuelWeatherProfile",
+    "FUEL_MASS_ABS_TOL_KG",
+    "FUEL_MASS_REL_TOL",
+    "FrontPersistencePolicy",
     "FuelPolicy",
     "IgnitionEvent",
     "IgnitionStatus",
     "InvalidStateTransitionError",
     "LEGAL_TRANSITIONS",
+    "NeighborDirectionSpec",
+    "PARAMETER_PROVENANCE_CATALOG",
+    "ParameterProvenanceKind",
+    "ParameterRangeSpec",
+    "PhysicsInformedSpreadModel",
+    "PhysicsInputMode",
+    "PhysicsSpreadParameters",
+    "SOLVER_FORMULATION_NAME",
+    "SensitivityAnalysisReport",
+    "SensitivityCaseResult",
+    "SimulationCapabilityReport",
     "SimulationConfig",
     "SimulationEvent",
     "SimulationEventType",
@@ -58,17 +119,34 @@ __all__ = [
     "SpreadModel",
     "SpreadProposal",
     "StochasticNeighborBaselineSpread",
+    "apply_controlled_layer_override",
+    "apply_controlled_weather_override",
+    "assess_physics_capabilities",
+    "build_controlled_base_dataset",
     "build_ignition_events_from_scenario",
+    "build_scenario_a_flat_zero_wind",
+    "build_scenario_b_cardinal_wind",
+    "build_scenario_c_planar_slope",
+    "build_scenario_d_fuel_moisture",
     "compute_fuel_consumption",
+    "compute_fuel_factor",
     "compute_fuel_mass_kg",
     "compute_fuel_mass_tonnes",
     "compute_mean_burnable_density_kg_m2",
+    "compute_moisture_factor",
+    "compute_neighbor_geometry",
     "compute_simulation_metrics",
+    "compute_slope_factor",
+    "compute_wind_factor",
+    "evaluate_fuel_mass_conservation",
+    "evaluate_neighbor_links",
     "initialize_fuel_arrays",
     "initialize_simulation_state",
     "is_legal_transition",
     "resolve_step_ignitions",
+    "run_sensitivity_analysis",
     "run_simulation",
+    "summarize_scenario_provenance",
     "validate_state_transition",
     "validate_unique_ignition_ids",
 ]

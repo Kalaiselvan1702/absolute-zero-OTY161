@@ -84,6 +84,8 @@ class WeatherStep:
     wind_grid_vector: tuple[float, float]
     precipitation_mm_per_10min: float
     provenance: str
+    wind_reference_height_m: float | None = None
+    wind_height_semantics: str = "unspecified"
 
 
 @dataclass(frozen=True)
@@ -102,6 +104,8 @@ class WeatherSeries:
         "Interval-start forcing: step k covers [k*step_minutes, (k+1)*step_minutes); "
         "wind_direction_from_deg uses meteorological FROM convention."
     )
+    wind_reference_height_m: float | None = None
+    wind_height_semantics: str = "unspecified"
 
     def __post_init__(self) -> None:
         if not isinstance(self.records, pd.DataFrame):
@@ -110,6 +114,15 @@ class WeatherSeries:
             )
         if self.step_minutes <= 0:
             raise ValueError(f"step_minutes must be positive, got {self.step_minutes}")
+        if self.wind_reference_height_m is not None:
+            h = float(self.wind_reference_height_m)
+            if not math.isfinite(h) or h <= 0.0:
+                raise ValueError(
+                    f"wind_reference_height_m must be finite and > 0, got {self.wind_reference_height_m}"
+                )
+            object.__setattr__(self, "wind_reference_height_m", h)
+        if not self.wind_height_semantics or not str(self.wind_height_semantics).strip():
+            raise ValueError("wind_height_semantics must be a non-empty string")
         object.__setattr__(self, "records", self.records.copy(deep=True))
 
     @property
@@ -145,4 +158,6 @@ class WeatherSeries:
             wind_grid_vector=wind_from_deg_to_grid_vector(wind_from),
             precipitation_mm_per_10min=float(row["precipitation_mm_per_10min"]),
             provenance=str(row["provenance"]),
+            wind_reference_height_m=self.wind_reference_height_m,
+            wind_height_semantics=self.wind_height_semantics,
         )

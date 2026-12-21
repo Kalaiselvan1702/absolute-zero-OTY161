@@ -18,7 +18,7 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 import numpy as np
@@ -213,10 +213,31 @@ class SimulationResult:
     ignition_records: tuple[IgnitionEvent, ...]
     metrics: SimulationMetrics
     cell_area_m2: float = 10_000.0
+    arrival_time_minutes: np.ndarray | None = None
+    spread_diagnostics: dict[str, Any] = field(default_factory=dict)
+    capability_report: dict[str, Any] = field(default_factory=dict)
+    effective_model_config: dict[str, Any] = field(default_factory=dict)
+    environmental_forcing_summary: dict[str, Any] = field(default_factory=dict)
+    model_limitations: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        if self.arrival_time_minutes is not None:
+            arr = np.array(self.arrival_time_minutes, dtype=np.float64, copy=True)
+            arr.setflags(write=False)
+            object.__setattr__(self, "arrival_time_minutes", arr)
+        object.__setattr__(self, "spread_diagnostics", dict(self.spread_diagnostics))
+        object.__setattr__(self, "capability_report", dict(self.capability_report))
+        object.__setattr__(self, "effective_model_config", dict(self.effective_model_config))
+        object.__setattr__(
+            self,
+            "environmental_forcing_summary",
+            dict(self.environmental_forcing_summary),
+        )
+        object.__setattr__(self, "model_limitations", tuple(self.model_limitations))
 
     def summary(self) -> dict[str, Any]:
         """Return compact JSON-serializable summary with explicit physical units."""
-        return {
+        out: dict[str, Any] = {
             "simulation_id": self.simulation_id,
             "dataset_name": self.dataset_name,
             "scenario_id": self.scenario_id,
@@ -233,6 +254,11 @@ class SimulationResult:
             "initial_burning_cells": self.initial_state.burning_count,
             "metrics": self.metrics.to_dict(),
         }
+        if self.spread_diagnostics:
+            out["spread_diagnostics"] = dict(self.spread_diagnostics)
+        if self.effective_model_config:
+            out["calibration_status"] = self.effective_model_config.get("calibration_status")
+        return out
 
     def to_json_summary(self) -> str:
         return json.dumps(self.summary(), indent=2)
@@ -257,6 +283,7 @@ def run_simulation(
         raise ValueError("Provide either 'scenario' or 'ignitions', not both.")
 
     scenario_id: str | None = None
+    sc_obj: ScenarioSpec | None = None
     scheduled_events: tuple[IgnitionEvent, ...]
     if isinstance(scenario, str):
         sc_obj = dataset.get_scenario(
@@ -265,6 +292,7 @@ def run_simulation(
         scenario_id = sc_obj.scenario_id
         scheduled_events = build_ignition_events_from_scenario(sc_obj, config=cfg)
     elif isinstance(scenario, ScenarioSpec):
+        sc_obj = scenario
         scenario_id = scenario.scenario_id
         scheduled_events = build_ignition_events_from_scenario(scenario, config=cfg)
     elif ignitions is not None:
@@ -343,6 +371,9 @@ def run_simulation(
     snapshots: list[SimulationSnapshot] = [
         _make_snapshot(sim_id, initial_state, dataset.grid)
     ]
+
+    if hasattr(model, "initialize_run"):
+        model.initialize_run(initial_state, dataset, scenario=sc_obj, config=cfg)
 
     current_state = initial_state
     completion_reason = CompletionReason.HORIZON_REACHED
@@ -488,7 +519,17 @@ def run_simulation(
                 snapshots.append(_make_snapshot(sim_id, current_state, dataset.grid))
 
             has_future_ignitions = any(s > step_idx for s in by_step)
-            if cfg.early_stop and current_state.burning_count == 0 and not has_future_ignitions:
+            has_persisting_fronts = (
+                bool(model.has_active_fronts(current_state))
+                if hasattr(model, "has_active_fronts")
+                else False
+            )
+            if (
+                cfg.early_stop
+                and current_state.burning_count == 0
+                and not has_future_ignitions
+                and not has_persisting_fronts
+            ):
                 completion_reason = CompletionReason.EXTINGUISHED_NO_ACTIVE_FIRE
                 events_log.append(
                     SimulationEvent(
@@ -523,6 +564,37 @@ def run_simulation(
         model_label=f"{model.model_name} ({model.model_kind})",
     )
 
+    arrival_map = (
+        model.get_arrival_time_minutes()
+        if hasattr(model, "get_arrival_time_minutes")
+        else None
+    )
+    spread_diag = (
+        model.get_spread_diagnostics()
+        if hasattr(model, "get_spread_diagnostics")
+        else {}
+    )
+    cap_report = (
+        model.get_capability_report()
+        if hasattr(model, "get_capability_report")
+        else {}
+    )
+    eff_cfg = (
+        model.get_effective_config()
+        if hasattr(model, "get_effective_config")
+        else {}
+    )
+    forcing_sum = (
+        model.get_forcing_summary()
+        if hasattr(model, "get_forcing_summary")
+        else {}
+    )
+    limitations = (
+        tuple(model.get_limitations())
+        if hasattr(model, "get_limitations")
+        else ()
+    )
+
     return SimulationResult(
         simulation_id=sim_id,
         dataset_name=dataset.dataset_name,
@@ -539,4 +611,10 @@ def run_simulation(
         ignition_records=tuple(resolved_ignition_records),
         metrics=metrics,
         cell_area_m2=dataset.grid.cell_area_m2,
+        arrival_time_minutes=arrival_map,
+        spread_diagnostics=spread_diag,
+        capability_report=cap_report,
+        effective_model_config=eff_cfg,
+        environmental_forcing_summary=forcing_sum,
+        model_limitations=limitations,
     )

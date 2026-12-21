@@ -14,6 +14,11 @@ from fireline.contracts.validation import (
 from fireline.simulation.state import CellState, FuelPolicy, SimulationConfig
 
 _EXHAUSTION_EPS = np.float32(1e-6)
+# IEEE-754 float32 state arrays accumulate ~1e-8..5e-9 relative rounding residue across
+# 4,096 cells and 72 steps (~0.01-0.2 kg on a 40.69M kg domain). Tolerance uses
+# max(FUEL_MASS_ABS_TOL_KG, FUEL_MASS_REL_TOL * initial_mass_kg).
+FUEL_MASS_REL_TOL: float = 1e-5
+FUEL_MASS_ABS_TOL_KG: float = 1.0
 
 
 def initialize_fuel_arrays(
@@ -151,3 +156,22 @@ def compute_mean_burnable_density_kg_m2(
         return 0.0
     burnable_area_m2 = float(burnable_cells) * float(grid.cell_area_m2)
     return compute_fuel_mass_kg(fuel_density_kg_m2, grid) / burnable_area_m2
+
+
+def evaluate_fuel_mass_conservation(
+    initial_mass_kg: float,
+    final_total_mass_kg: float,
+    *,
+    rel_tol: float = FUEL_MASS_REL_TOL,
+    abs_tol_kg: float = FUEL_MASS_ABS_TOL_KG,
+) -> tuple[bool, float, float, float]:
+    """Evaluate fuel mass conservation within documented float32 relative & absolute tolerances.
+
+    Returns:
+        (within_tolerance, abs_error_kg, rel_error, allowed_tolerance_kg)
+    """
+    abs_error_kg = abs(float(initial_mass_kg) - float(final_total_mass_kg))
+    rel_error = (abs_error_kg / abs(float(initial_mass_kg))) if abs(float(initial_mass_kg)) > 0.0 else 0.0
+    allowed_tol_kg = max(float(abs_tol_kg), float(rel_tol) * abs(float(initial_mass_kg)))
+    within_tolerance = abs_error_kg <= allowed_tol_kg
+    return within_tolerance, abs_error_kg, rel_error, allowed_tol_kg

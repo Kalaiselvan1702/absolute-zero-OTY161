@@ -266,12 +266,17 @@ class SyntheticDevAdapter:
             product_version="v0.1",
             native_resolution=f"{grid.step_minutes} min",
             limitations=str(metadata.get("weather_provenance", "Synthetic weather forcing.")),
-            uncertainty_note="Interval-start forcing; wind_direction_from_deg is meteorological FROM.",
+            uncertainty_note=(
+                "Interval-start forcing; wind_direction_from_deg is meteorological FROM. "
+                "Wind reference height is unspecified in the synthetic CSV."
+            ),
         )
         weather = WeatherSeries(
             records=weather_df,
             step_minutes=grid.step_minutes,
             provenance=weather_prov,
+            wind_reference_height_m=None,
+            wind_height_semantics="unspecified_synthetic_scenario",
         )
 
         # Load firefighting units.

@@ -933,7 +933,9 @@ def load_era5_land(
     if "u10" in norm.columns and "v10" in norm.columns:
         u10 = pd.to_numeric(norm["u10"], errors="coerce").to_numpy(dtype=np.float64)
         v10 = pd.to_numeric(norm["v10"], errors="coerce").to_numpy(dtype=np.float64)
-        wind_conversion = "u10/v10 (m/s) -> speed & meteorological FROM bearing"
+        wind_ref_h: float | None = 10.0
+        wind_h_sem = "10m_era5_land_reanalysis"
+        wind_conversion = "u10/v10 (10 m height, m/s) -> 10 m wind speed & meteorological FROM bearing"
     elif "wind_speed_m_s" in norm.columns and "wind_direction_from_deg" in norm.columns:
         ws_raw = pd.to_numeric(norm["wind_speed_m_s"], errors="coerce").to_numpy(dtype=np.float64)
         wd_raw = pd.to_numeric(norm["wind_direction_from_deg"], errors="coerce").to_numpy(
@@ -942,7 +944,16 @@ def load_era5_land(
         rad = np.radians(wd_raw)
         u10 = -ws_raw * np.sin(rad)
         v10 = -ws_raw * np.cos(rad)
-        wind_conversion = "wind_speed_m_s/wind_direction_from_deg (native)"
+        raw_h = src_meta.get("wind_reference_height_m")
+        if raw_h is not None:
+            wind_ref_h = float(raw_h)
+            wind_h_sem = f"{wind_ref_h:g}m_source_metadata"
+        else:
+            wind_ref_h = None
+            wind_h_sem = "unspecified_source_table"
+        wind_conversion = (
+            f"wind_speed_m_s/wind_direction_from_deg (native, height={wind_h_sem})"
+        )
     else:
         raise DatasetValidationError(
             "ERA5-Land input missing wind variables ('u10'+'v10' or 'wind_speed_m_s'+'wind_direction_from_deg').",
@@ -1053,6 +1064,8 @@ def load_era5_land(
         limitations=(
             "ERA5-Land (~0.1° / ~9 km) is much coarser than FIRELINE's 100 m cells. "
             "Values represent regional weather forcing only, NOT measured 100 m observations. "
+            "10-metre wind components (u10/v10) represent 10 m open/regional reference height, "
+            "NOT sheltered midflame wind speed. "
             "10-minute precipitation is temporally disaggregated from coarser accumulation "
             "totals, NOT observed 10-minute rainfall."
         ),
@@ -1064,9 +1077,12 @@ def load_era5_land(
         provenance=prov,
         convention_note=(
             f"Regional ERA5-Land forcing aligned to {dt_min}-min interval-start steps "
-            f"(inst={cfg.interpolation}, precip={cfg.precipitation_downscaling.value}). "
+            f"(inst={cfg.interpolation}, precip={cfg.precipitation_downscaling.value}, "
+            f"wind_height={wind_h_sem}). "
             f"Source UTC window: {ts_arr.iloc[0].isoformat()} .. {ts_arr.iloc[-1].isoformat()}."
         ),
+        wind_reference_height_m=wind_ref_h,
+        wind_height_semantics=wind_h_sem,
     )
     findings.append(
         ValidationFinding(

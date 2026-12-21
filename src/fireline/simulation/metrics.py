@@ -11,6 +11,7 @@ from fireline.simulation.fuel import (
     compute_fuel_mass_kg,
     compute_fuel_mass_tonnes,
     compute_mean_burnable_density_kg_m2,
+    evaluate_fuel_mass_conservation,
 )
 from fireline.simulation.ignitions import IgnitionEvent, IgnitionStatus
 from fireline.simulation.state import SimulationState
@@ -49,6 +50,9 @@ class SimulationMetrics:
     rejected_ignitions: int
     steps_executed: int
     completion_reason: CompletionReason
+    fuel_mass_relative_error: float = 0.0
+    fuel_mass_tolerance_kg: float = 1.0
+    fuel_mass_within_tolerance: bool = True
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -67,6 +71,9 @@ class SimulationMetrics:
             "fuel_remaining_mass_tonnes": round(self.fuel_remaining_mass_tonnes, 4),
             "final_total_fuel_mass_kg": round(self.final_total_fuel_mass_kg, 2),
             "fuel_mass_conservation_error_kg": round(self.fuel_mass_conservation_error_kg, 6),
+            "fuel_mass_relative_error": self.fuel_mass_relative_error,
+            "fuel_mass_tolerance_kg": round(self.fuel_mass_tolerance_kg, 4),
+            "fuel_mass_within_tolerance": self.fuel_mass_within_tolerance,
             "mean_burnable_fuel_remaining_kg_m2": round(
                 self.mean_burnable_fuel_remaining_kg_m2, 6
             ),
@@ -101,7 +108,9 @@ def compute_simulation_metrics(
     consumed_mass_kg = compute_fuel_mass_kg(final_state.fuel_consumed, grid)
     remaining_mass_kg = compute_fuel_mass_kg(final_state.fuel_remaining, grid)
     final_total_mass_kg = consumed_mass_kg + remaining_mass_kg
-    conservation_err_kg = abs(initial_mass_kg - final_total_mass_kg)
+    within_tol, conservation_err_kg, rel_err, tol_kg = evaluate_fuel_mass_conservation(
+        initial_mass_kg, final_total_mass_kg
+    )
     mean_burnable_rem = compute_mean_burnable_density_kg_m2(
         final_state.fuel_remaining, final_state.cell_state, grid
     )
@@ -139,4 +148,7 @@ def compute_simulation_metrics(
         rejected_ignitions=len(rejected),
         steps_executed=int(steps_executed),
         completion_reason=completion_reason,
+        fuel_mass_relative_error=rel_err,
+        fuel_mass_tolerance_kg=tol_kg,
+        fuel_mass_within_tolerance=within_tol,
     )

@@ -1,0 +1,1149 @@
+"""Reduced-order terrain- and weather-aware directional ROS & MTT approximation.
+
+Solver identity:
+    8-neighbour time-dependent minimum-travel-time approximation
+    (preserving `model_name = "reduced_order_physics_mtt"` for contract stability).
+
+Distinctions from classical Finney (2002) / FlamMap Minimum Travel Time (MTT):
+    1. 8-neighbour graph discretization: propagation uses only Moore graph links
+       with world-coordinate lengths L_d (100 m cardinal, 100*sqrt(2) m diagonal)
+       rather than 16/32-neighbour stencils or continuous Huygens wavelets,
+       introducing up to sec(22.5 deg) - 1 ~= 8.21% octagonal path anisotropy.
+    2. Deterministic shortest-arrival resolution: competing links resolve to the
+       earliest arrival time via a deterministic min-heap keyed on (t, r, c, dir).
+    3. Piecewise-constant temporal forcing: wind speed/direction and moisture
+       parameters are held piecewise constant over each 10-minute interval.
+    4. Stateful fractional edge progress: unfinished links carry dimensionless
+       progress p in [0, 1) across 10-minute boundaries so wind shifts rescale the
+       remaining distance (1 - p) * L_d / ROS_new.
+    5. Source burnout vs front persistence: governed explicitly by
+       `FrontPersistencePolicy` (default `PERSIST_PAST_BOUNDARY`, threshold 0.50).
+    6. Factorized reduced-order ROS: direct directional elevation gradients and
+       target-cell fuel/moisture replace calibrated Huygens elliptical dimensions.
+    7. Unimplemented classical MTT/FARSITE physics: super-cell long links,
+       continuous wavelet shape, crown-fire transition, ember spotting, and
+       radiant preheating are not modelled.
+
+Mathematical formulation:
+    1. Grid link geometry (derived from Affine(*grid.transform)):
+       For each of the 8 Moore neighbours d in {N, NE, E, SE, S, SW, W, NW}
+       with raster offset (drow, dcol):
+           d_east_m  = a * dcol + b * drow
+           d_north_m = d * dcol + e * drow
+           L_d       = hypot(d_east_m, d_north_m)        [m]
+           u_d       = (d_east_m / L_d, d_north_m / L_d)  [unit vector]
+
+    2. Directional Rate of Spread (m/min) from burning cell A to burnable cell B:
+           ROS(A -> B) = ROS_base * F_wind * F_slope * F_fuel * F_moisture * F_class
+
+       where:
+         - Wind alignment (reusing wind_from_deg_to_enu_vector; u_adj = u * WAF):
+             cos_w = u_d . w_to
+             F_wind = clip(exp(u_eff * (k_down * max(0, cos_w)
+                                        - k_up * max(0, -cos_w))), w_min, w_max)
+         - Terrain slope (positive uphill A -> B; uncalibrated tangent-gradient heuristic):
+             s_AB = (elev_B - elev_A) / L_d = tan(theta_AB)  [m/m]
+             s_eff = clip(s_AB, -s_max, s_max)
+             F_slope = clip(exp(c_up * max(0, s_eff)
+                                - c_down * max(0, -s_eff)), s_min, s_max)
+             Note: differs from Noble et al. (1980) 1D head-fire equation
+             exp(0.069 * (180/pi) * atan(s)) ~= exp(3.9534 * atan(s)) over [-10, +20] deg.
+         - Fuel load (target cell B, kg/m^2):
+             w_eff = fuel_load_B * fuel_load_multiplier
+             F_fuel = min(f_max, (w_eff / w_ref) ** p_fuel) if w_eff > 0 else 0
+         - Fuel moisture damping (target cell B, %):
+             F_moisture = (1 - M_B / M_ext) ** q_moist if M_B < M_ext else 0
+         - Landcover class factor F_class (optional explicit multiplier; default 1.0).
+"""
+from __future__ import annotations
+
+import heapq
+import math
+from dataclasses import dataclass
+from typing import Any
+
+import numpy as np
+from affine import Affine
+
+from fireline.contracts.dataset import FirelineDataset
+from fireline.contracts.grid import GridSpec
+from fireline.contracts.scenarios import ScenarioSpec
+from fireline.contracts.validation import (
+    DatasetValidationError,
+    FindingSeverity,
+    ValidationFinding,
+)
+from fireline.contracts.weather import WeatherStep, wind_from_deg_to_enu_vector
+from fireline.simulation.physics_params import (
+    EstimatedFuelWeatherProfile,
+    FrontPersistencePolicy,
+    PhysicsInputMode,
+    PhysicsSpreadParameters,
+    SimulationCapabilityReport,
+    assess_physics_capabilities,
+)
+from fireline.simulation.spread_base import SpreadEnvironment, SpreadProposal
+from fireline.simulation.state import CellState, SimulationConfig, SimulationState
+
+SOLVER_FORMULATION_NAME: str = "8-neighbour time-dependent minimum-travel-time approximation"
+
+_NEIGHBOR_OFFSETS: tuple[tuple[str, int, int], ...] = (
+    ("N", -1, 0),
+    ("NE", -1, 1),
+    ("E", 0, 1),
+    ("SE", 1, 1),
+    ("S", 1, 0),
+    ("SW", 1, -1),
+    ("W", 0, -1),
+    ("NW", -1, -1),
+)
+
+
+@dataclass(frozen=True)
+class NeighborDirectionSpec:
+    """World-coordinate geometry for one of the 8 grid-neighbour directions."""
+
+    index: int
+    name: str
+    drow: int
+    dcol: int
+    d_east_m: float
+    d_north_m: float
+    distance_m: float
+    unit_east: float
+    unit_north: float
+    bearing_deg: float
+
+
+@dataclass(frozen=True)
+class DirectionalLinkDiagnostic:
+    """Pairwise diagnostic output for spread from source cell A to neighbour B."""
+
+    direction: str
+    source_row: int
+    source_col: int
+    target_row: int | None
+    target_col: int | None
+    distance_m: float
+    directional_slope: float | None
+    wind_alignment_cos: float | None
+    f_wind: float
+    f_slope: float
+    f_fuel: float
+    f_moisture: float
+    f_class: float
+    ros_m_per_min: float
+    travel_time_min: float
+    blocked_reason: str | None
+    provenance_summary: dict[str, str]
+
+
+def compute_neighbor_geometry(grid: GridSpec) -> tuple[NeighborDirectionSpec, ...]:
+    """Compute exact 8-neighbour distances and unit ENU vectors from GridSpec."""
+    t = Affine(*grid.transform)
+    specs: list[NeighborDirectionSpec] = []
+    for idx, (name, dr, dc) in enumerate(_NEIGHBOR_OFFSETS):
+        d_east = float(t.a * dc + t.b * dr)
+        d_north = float(t.d * dc + t.e * dr)
+        dist = math.hypot(d_east, d_north)
+        if not math.isfinite(dist) or dist <= 0.0:
+            raise ValueError(f"Invalid neighbour distance for offset ({dr}, {dc}): {dist}")
+        u_east = d_east / dist
+        u_north = d_north / dist
+        bearing = (math.degrees(math.atan2(d_east, d_north)) + 360.0) % 360.0
+        specs.append(
+            NeighborDirectionSpec(
+                index=idx,
+                name=name,
+                drow=dr,
+                dcol=dc,
+                d_east_m=d_east,
+                d_north_m=d_north,
+                distance_m=dist,
+                unit_east=u_east,
+                unit_north=u_north,
+                bearing_deg=bearing,
+            )
+        )
+    return tuple(specs)
+
+
+def compute_wind_factor(
+    wind_speed_m_s: float,
+    wind_direction_from_deg: float,
+    u_east: float | np.ndarray,
+    u_north: float | np.ndarray,
+    params: PhysicsSpreadParameters,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Compute dimensionless directional wind factor and alignment cosine."""
+    if not math.isfinite(wind_speed_m_s) or wind_speed_m_s < 0.0:
+        raise ValueError(f"wind_speed_m_s must be finite and >= 0, got {wind_speed_m_s}")
+    if not math.isfinite(wind_direction_from_deg):
+        raise ValueError(
+            f"wind_direction_from_deg must be finite, got {wind_direction_from_deg}"
+        )
+
+    w_east, w_north = wind_from_deg_to_enu_vector(float(wind_direction_from_deg))
+    cos_align = np.clip(
+        np.asarray(u_east, dtype=np.float64) * w_east
+        + np.asarray(u_north, dtype=np.float64) * w_north,
+        -1.0,
+        1.0,
+    )
+    waf = float(params.wind_adjustment_factor) if params.wind_adjustment_factor is not None else 1.0
+    u_adjusted = float(wind_speed_m_s) * waf
+    u_eff = min(u_adjusted, params.max_effective_wind_m_s)
+    exponent = u_eff * (
+        params.wind_coeff_downwind_s_per_m * np.maximum(0.0, cos_align)
+        - params.wind_coeff_upwind_s_per_m * np.maximum(0.0, -cos_align)
+    )
+    lo, hi = params.wind_factor_bounds
+    f_wind = np.clip(np.exp(exponent), lo, hi)
+    return f_wind, cos_align
+
+
+def compute_slope_factor(
+    directional_slope: float | np.ndarray,
+    params: PhysicsSpreadParameters,
+) -> np.ndarray:
+    """Compute dimensionless directional slope factor from s = (elev_B - elev_A) / dist_AB = tan(theta).
+
+    Implements the uncalibrated reduced-order exponential tangent-gradient heuristic:
+        s_eff = clip(s, -max_abs_directional_slope, +max_abs_directional_slope)
+        F_slope = clip(exp(c_up * max(0, s_eff) - c_down * max(0, -s_eff)), lo, hi)
+
+    Distinct from Noble, Bary & Gill (1980) exp(0.069 * (180/pi) * atan(s)) (small-angle
+    coefficient ~3.9534 for 1D wind-aligned effective slope over [-10 deg, +20 deg]).
+    """
+    s = np.asarray(directional_slope, dtype=np.float64)
+    s_eff = np.clip(s, -params.max_abs_directional_slope, params.max_abs_directional_slope)
+    exponent = (
+        params.slope_coeff_uphill * np.maximum(0.0, s_eff)
+        - params.slope_coeff_downhill * np.maximum(0.0, -s_eff)
+    )
+    lo, hi = params.slope_factor_bounds
+    return np.clip(np.exp(exponent), lo, hi)
+
+
+def compute_fuel_factor(
+    fuel_load_kg_m2: float | np.ndarray,
+    params: PhysicsSpreadParameters,
+) -> np.ndarray:
+    """Compute dimensionless fuel-load factor; strictly 0 where fuel <= 0."""
+    w = np.maximum(0.0, np.asarray(fuel_load_kg_m2, dtype=np.float64)) * params.fuel_load_multiplier
+    out = np.zeros_like(w, dtype=np.float64)
+    pos = w > 0.0
+    out[pos] = np.minimum(
+        params.max_fuel_factor,
+        np.power(w[pos] / params.reference_fuel_load_kg_m2, params.fuel_load_exponent),
+    )
+    return out
+
+
+def compute_moisture_factor(
+    fuel_moisture_pct: float | np.ndarray,
+    params: PhysicsSpreadParameters,
+) -> np.ndarray:
+    """Compute dimensionless moisture damping factor; strictly 0 at/above extinction."""
+    m = np.maximum(0.0, np.asarray(fuel_moisture_pct, dtype=np.float64))
+    out = np.zeros_like(m, dtype=np.float64)
+    dry = m < params.moisture_extinction_pct
+    out[dry] = np.power(
+        1.0 - (m[dry] / params.moisture_extinction_pct),
+        params.moisture_exponent,
+    )
+    return out
+
+
+def _resolve_moisture_array(
+    dataset: FirelineDataset,
+    estimated_profile: EstimatedFuelWeatherProfile | None,
+    multiplier: float,
+) -> np.ndarray:
+    if dataset.fuel_moisture_pct is not None:
+        m = dataset.fuel_moisture_pct.data.astype(np.float64, copy=True)
+        if dataset.fuel_moisture_pct.valid_mask is not None:
+            m[~dataset.fuel_moisture_pct.valid_mask] = np.nan
+    elif estimated_profile is not None and estimated_profile.fuel_moisture_pct is not None:
+        m = np.full(dataset.grid.shape, float(estimated_profile.fuel_moisture_pct), dtype=np.float64)
+    else:
+        raise DatasetValidationError(
+            "No fuel moisture input available.",
+            findings=(
+                ValidationFinding(
+                    code="MISSING_PHYSICAL_INPUT",
+                    severity=FindingSeverity.ERROR,
+                    component="physics",
+                    message="Missing fuel_moisture_pct layer and no estimated profile moisture.",
+                ),
+            ),
+        )
+    return np.clip(m * float(multiplier), 0.0, 100.0)
+
+
+def _resolve_fuel_load_for_spread(
+    dataset: FirelineDataset,
+    estimated_profile: EstimatedFuelWeatherProfile | None,
+    fuel_remaining: np.ndarray | None = None,
+) -> np.ndarray:
+    if dataset.fuel_load_kg_m2 is not None:
+        if fuel_remaining is not None:
+            return np.maximum(0.0, fuel_remaining.astype(np.float64, copy=False))
+        return dataset.effective_fuel_load().astype(np.float64)
+
+    if estimated_profile is not None:
+        arr = np.zeros(dataset.grid.shape, dtype=np.float64)
+        if estimated_profile.landcover_fuel_load_kg_m2 and dataset.landcover_code is not None:
+            lc = dataset.landcover_code.data
+            for code, val in estimated_profile.landcover_fuel_load_kg_m2.items():
+                arr[lc == int(code)] = float(val)
+        elif estimated_profile.fuel_load_kg_m2 is not None:
+            arr.fill(float(estimated_profile.fuel_load_kg_m2))
+        if dataset.burnable_mask is not None:
+            arr[dataset.burnable_mask.data == 0] = 0.0
+        if fuel_remaining is not None:
+            # Respect actual dynamic fuel exhaustion on target cells.
+            arr = np.where(fuel_remaining > 0.0, arr, 0.0)
+        return arr
+
+    if fuel_remaining is not None:
+        return np.maximum(0.0, fuel_remaining.astype(np.float64, copy=False))
+
+    raise DatasetValidationError("No fuel load input available for physics spread.")
+
+
+def _resolve_class_multipliers(
+    dataset: FirelineDataset,
+    params: PhysicsSpreadParameters,
+) -> np.ndarray:
+    mult = np.ones(dataset.grid.shape, dtype=np.float64)
+    if params.landcover_class_multipliers and dataset.landcover_code is not None:
+        lc = dataset.landcover_code.data
+        for code, val in params.landcover_class_multipliers.items():
+            mult[lc == int(code)] = float(val)
+    return mult
+
+
+def _resolve_wind(
+    weather_step: WeatherStep | None,
+    estimated_profile: EstimatedFuelWeatherProfile | None,
+) -> tuple[float, float, str, float | None, str]:
+    if weather_step is not None:
+        return (
+            float(weather_step.wind_speed_m_s),
+            float(weather_step.wind_direction_from_deg),
+            weather_step.provenance,
+            weather_step.wind_reference_height_m,
+            weather_step.wind_height_semantics,
+        )
+    if (
+        estimated_profile is not None
+        and estimated_profile.wind_speed_m_s is not None
+        and estimated_profile.wind_direction_from_deg is not None
+    ):
+        h = estimated_profile.wind_reference_height_m
+        h_sem = (
+            f"{h:g}m_estimated_profile:{estimated_profile.profile_name}"
+            if h is not None
+            else f"unspecified_estimated_profile:{estimated_profile.profile_name}"
+        )
+        return (
+            float(estimated_profile.wind_speed_m_s),
+            float(estimated_profile.wind_direction_from_deg),
+            f"ESTIMATED_PROFILE:{estimated_profile.profile_name}",
+            h,
+            h_sem,
+        )
+    raise DatasetValidationError(
+        "Wind forcing (wind_speed_m_s, wind_direction_from_deg) is unavailable. "
+        "Missing wind never silently defaults to zero wind.",
+        findings=(
+            ValidationFinding(
+                code="MISSING_WIND_INPUT",
+                severity=FindingSeverity.ERROR,
+                component="physics",
+                message="Weather forcing missing and no explicit estimated wind profile supplied.",
+            ),
+        ),
+    )
+
+
+def evaluate_neighbor_links(
+    dataset: FirelineDataset,
+    source_row: int,
+    source_col: int,
+    *,
+    fuel_remaining: np.ndarray | None = None,
+    weather_step: WeatherStep | None = None,
+    params: PhysicsSpreadParameters | None = None,
+    input_mode: PhysicsInputMode = PhysicsInputMode.SYNTHETIC_DEVELOPMENT,
+    estimated_profile: EstimatedFuelWeatherProfile | None = None,
+    moisture_multiplier: float = 1.0,
+) -> tuple[DirectionalLinkDiagnostic, ...]:
+    """Compute exact directional ROS and travel-time diagnostics for all 8 neighbours."""
+    p = params or PhysicsSpreadParameters()
+    cap = assess_physics_capabilities(
+        dataset,
+        p,
+        input_mode,
+        estimated_profile,
+        fuel_moisture_multiplier=moisture_multiplier,
+    )
+    if not dataset.grid.in_bounds(source_row, source_col):
+        raise ValueError(f"Source ({source_row}, {source_col}) out of grid bounds {dataset.grid.shape}")
+
+    ws_step = weather_step
+    if ws_step is None and dataset.weather is not None:
+        ws_step = dataset.weather.get_step(0)
+    wind_speed, wind_from_deg, wind_prov, _, _ = _resolve_wind(ws_step, estimated_profile)
+
+    assert dataset.elevation_m is not None and dataset.burnable_mask is not None
+    elev = dataset.elevation_m.data.astype(np.float64)
+    elev_valid = (
+        dataset.elevation_m.valid_mask
+        if dataset.elevation_m.valid_mask is not None
+        else np.isfinite(elev)
+    )
+    bm = dataset.burnable_mask.data != 0
+    if dataset.burnable_mask.valid_mask is not None:
+        bm = bm & dataset.burnable_mask.valid_mask
+
+    fuel_arr = _resolve_fuel_load_for_spread(dataset, estimated_profile, fuel_remaining)
+    moist_arr = _resolve_moisture_array(dataset, estimated_profile, moisture_multiplier)
+    class_arr = _resolve_class_multipliers(dataset, p)
+    geom = compute_neighbor_geometry(dataset.grid)
+
+    prov_summary = {
+        "elevation": dataset.elevation_m.provenance.kind.value,
+        "weather": wind_prov,
+        "fuel": (
+            dataset.fuel_load_kg_m2.provenance.kind.value
+            if dataset.fuel_load_kg_m2 is not None
+            else "ESTIMATED"
+        ),
+        "moisture": (
+            dataset.fuel_moisture_pct.provenance.kind.value
+            if dataset.fuel_moisture_pct is not None
+            else "ESTIMATED"
+        ),
+        "parameters": p.parameter_provenance.value,
+    }
+    if cap.applied_estimated_profile is not None:
+        prov_summary["estimated_profile"] = str(cap.applied_estimated_profile["profile_name"])
+
+    results: list[DirectionalLinkDiagnostic] = []
+    src_elev_ok = bool(elev_valid[source_row, source_col] and np.isfinite(elev[source_row, source_col]))
+
+    for g in geom:
+        tr = source_row + g.drow
+        tc = source_col + g.dcol
+        if not dataset.grid.in_bounds(tr, tc):
+            results.append(
+                DirectionalLinkDiagnostic(
+                    direction=g.name,
+                    source_row=source_row,
+                    source_col=source_col,
+                    target_row=None,
+                    target_col=None,
+                    distance_m=g.distance_m,
+                    directional_slope=None,
+                    wind_alignment_cos=None,
+                    f_wind=0.0,
+                    f_slope=0.0,
+                    f_fuel=0.0,
+                    f_moisture=0.0,
+                    f_class=0.0,
+                    ros_m_per_min=0.0,
+                    travel_time_min=float("inf"),
+                    blocked_reason="OUT_OF_BOUNDS",
+                    provenance_summary=prov_summary,
+                )
+            )
+            continue
+
+        f_wind_arr, cos_arr = compute_wind_factor(
+            wind_speed, wind_from_deg, g.unit_east, g.unit_north, p
+        )
+        fw = float(f_wind_arr)
+        cos_w = float(cos_arr)
+
+        if not bm[tr, tc]:
+            results.append(
+                DirectionalLinkDiagnostic(
+                    direction=g.name,
+                    source_row=source_row,
+                    source_col=source_col,
+                    target_row=tr,
+                    target_col=tc,
+                    distance_m=g.distance_m,
+                    directional_slope=None,
+                    wind_alignment_cos=cos_w,
+                    f_wind=fw,
+                    f_slope=0.0,
+                    f_fuel=0.0,
+                    f_moisture=0.0,
+                    f_class=float(class_arr[tr, tc]),
+                    ros_m_per_min=0.0,
+                    travel_time_min=float("inf"),
+                    blocked_reason="NON_BURNABLE_TARGET",
+                    provenance_summary=prov_summary,
+                )
+            )
+            continue
+
+        dst_elev_ok = bool(elev_valid[tr, tc] and np.isfinite(elev[tr, tc]))
+        if not (src_elev_ok and dst_elev_ok):
+            results.append(
+                DirectionalLinkDiagnostic(
+                    direction=g.name,
+                    source_row=source_row,
+                    source_col=source_col,
+                    target_row=tr,
+                    target_col=tc,
+                    distance_m=g.distance_m,
+                    directional_slope=None,
+                    wind_alignment_cos=cos_w,
+                    f_wind=fw,
+                    f_slope=0.0,
+                    f_fuel=float(compute_fuel_factor(fuel_arr[tr, tc], p)),
+                    f_moisture=float(compute_moisture_factor(moist_arr[tr, tc], p)),
+                    f_class=float(class_arr[tr, tc]),
+                    ros_m_per_min=0.0,
+                    travel_time_min=float("inf"),
+                    blocked_reason="ELEVATION_NODATA",
+                    provenance_summary=prov_summary,
+                )
+            )
+            continue
+
+        dir_slope = float((elev[tr, tc] - elev[source_row, source_col]) / g.distance_m)
+        fs = float(compute_slope_factor(dir_slope, p))
+        ff = float(compute_fuel_factor(fuel_arr[tr, tc], p))
+        fm = float(compute_moisture_factor(moist_arr[tr, tc], p))
+        fc = float(class_arr[tr, tc])
+        m_val = float(moist_arr[tr, tc])
+
+        blocked: str | None = None
+        if not np.isfinite(m_val):
+            fm = 0.0
+            blocked = "MOISTURE_NODATA"
+        elif fuel_arr[tr, tc] <= 0.0:
+            blocked = "NO_AVAILABLE_FUEL"
+        elif fm <= 0.0:
+            blocked = "MOISTURE_AT_OR_ABOVE_EXTINCTION"
+
+        raw_ros = p.base_ros_m_per_min * fw * fs * ff * fm * fc
+        if blocked is not None or raw_ros <= 0.0:
+            ros = 0.0
+            travel_t = float("inf")
+        else:
+            ros = float(min(p.max_ros_m_per_min, max(p.min_effective_ros_m_per_min, raw_ros)))
+            travel_t = float(g.distance_m / ros)
+
+        results.append(
+            DirectionalLinkDiagnostic(
+                direction=g.name,
+                source_row=source_row,
+                source_col=source_col,
+                target_row=tr,
+                target_col=tc,
+                distance_m=g.distance_m,
+                directional_slope=dir_slope,
+                wind_alignment_cos=cos_w,
+                f_wind=fw,
+                f_slope=fs,
+                f_fuel=ff,
+                f_moisture=fm,
+                f_class=fc,
+                ros_m_per_min=ros,
+                travel_time_min=travel_t,
+                blocked_reason=blocked,
+                provenance_summary=prov_summary,
+            )
+        )
+    return tuple(results)
+
+
+class PhysicsInformedSpreadModel:
+    """8-neighbour time-dependent minimum-travel-time approximation SpreadModel.
+
+    Implements the Phase 3 `SpreadModel` Protocol while tracking continuous
+    sub-step fire-front arrival times (`arrival_time_minutes`) and cumulative
+    fractional progress across 10-minute discrete intervals.
+    """
+
+    model_name: str = "reduced_order_physics_mtt"
+    model_kind: str = "REDUCED_ORDER_PHYSICS_INFORMED_UNCALIBRATED"
+    formulation_name: str = SOLVER_FORMULATION_NAME
+
+    def __init__(
+        self,
+        params: PhysicsSpreadParameters | None = None,
+        *,
+        input_mode: PhysicsInputMode = PhysicsInputMode.SYNTHETIC_DEVELOPMENT,
+        estimated_profile: EstimatedFuelWeatherProfile | None = None,
+        fuel_moisture_multiplier: float = 1.0,
+    ) -> None:
+        if not math.isfinite(fuel_moisture_multiplier) or fuel_moisture_multiplier <= 0.0:
+            raise ValueError(
+                f"fuel_moisture_multiplier must be finite and > 0, got {fuel_moisture_multiplier}"
+            )
+        self.params = params or PhysicsSpreadParameters()
+        self.input_mode = input_mode
+        self.estimated_profile = estimated_profile
+        self.fuel_moisture_multiplier = float(fuel_moisture_multiplier)
+
+        # Per-run state populated by initialize_run()
+        self._initialized: bool = False
+        self._capability_report: SimulationCapabilityReport | None = None
+        self._geom: tuple[NeighborDirectionSpec, ...] = ()
+        self._elev: np.ndarray | None = None
+        self._elev_valid: np.ndarray | None = None
+        self._dir_slope_factor: np.ndarray | None = None  # (8, H, W)
+        self._link_valid_static: np.ndarray | None = None  # (8, H, W) bool
+        self._moisture_factor: np.ndarray | None = None  # (H, W)
+        self._class_mult: np.ndarray | None = None  # (H, W)
+        self._dataset_has_fuel_layer: bool = True
+        self._profile_fuel_arr: np.ndarray | None = None
+
+        self._arrival_time: np.ndarray | None = None
+        self._parent_row: np.ndarray | None = None
+        self._parent_col: np.ndarray | None = None
+        self._arrival_dir: np.ndarray | None = None
+        self._edge_progress: np.ndarray | None = None
+        self._prev_burning_mask: np.ndarray | None = None
+        self._last_ros_grid: np.ndarray | None = None
+        self._wind_history: list[dict[str, Any]] = []
+        self._effective_moisture_multiplier: float = float(fuel_moisture_multiplier)
+        self._max_ros_observed: float = 0.0
+        self._mean_ros_active_sum: float = 0.0
+        self._ros_step_samples: int = 0
+
+    def initialize_run(
+        self,
+        initial_state: SimulationState,
+        dataset: FirelineDataset,
+        *,
+        scenario: ScenarioSpec | None = None,
+        config: SimulationConfig | None = None,
+    ) -> None:
+        """Prepare immutable spatial factors and arrival buffers for a simulation run."""
+        del config
+        scenario_moist_mult = 1.0
+        scenario_overrides: dict[str, Any] | None = None
+        if scenario is not None:
+            scenario_overrides = dict(scenario.overrides) if scenario.overrides else None
+            if "fuel_moisture_multiplier" in scenario.overrides:
+                scenario_moist_mult = float(scenario.overrides["fuel_moisture_multiplier"])
+        self._effective_moisture_multiplier = self.fuel_moisture_multiplier * scenario_moist_mult
+
+        self._capability_report = assess_physics_capabilities(
+            dataset,
+            self.params,
+            self.input_mode,
+            self.estimated_profile,
+            scenario_overrides=scenario_overrides,
+            fuel_moisture_multiplier=self._effective_moisture_multiplier,
+        )
+        grid = dataset.grid
+        rows, cols = grid.shape
+        self._geom = compute_neighbor_geometry(grid)
+
+        assert dataset.elevation_m is not None and dataset.burnable_mask is not None
+        elev = dataset.elevation_m.data.astype(np.float64, copy=False)
+        elev_valid = (
+            dataset.elevation_m.valid_mask
+            if dataset.elevation_m.valid_mask is not None
+            else np.isfinite(elev)
+        )
+        self._elev = elev
+        self._elev_valid = elev_valid
+
+        moist_arr = _resolve_moisture_array(
+            dataset, self.estimated_profile, self._effective_moisture_multiplier
+        )
+        moist_valid = np.isfinite(moist_arr)
+        f_moist = np.where(moist_valid, compute_moisture_factor(moist_arr, self.params), 0.0)
+        self._moisture_factor = f_moist
+        self._class_mult = _resolve_class_multipliers(dataset, self.params)
+
+        self._dataset_has_fuel_layer = dataset.fuel_load_kg_m2 is not None
+        self._profile_fuel_arr = (
+            _resolve_fuel_load_for_spread(dataset, self.estimated_profile, fuel_remaining=None)
+            if not self._dataset_has_fuel_layer
+            else None
+        )
+
+        # Precompute static directional slope factor and static validity across all 8 links.
+        dir_slope_factor = np.zeros((8, rows, cols), dtype=np.float64)
+        link_valid_static = np.zeros((8, rows, cols), dtype=bool)
+        for g in self._geom:
+            dr, dc = g.drow, g.dcol
+            r_src_s = max(0, -dr)
+            r_src_e = rows - max(0, dr)
+            c_src_s = max(0, -dc)
+            c_src_e = cols - max(0, dc)
+            r_dst_s = max(0, dr)
+            r_dst_e = rows - max(0, -dr)
+            c_dst_s = max(0, dc)
+            c_dst_e = cols - max(0, -dc)
+
+            valid_pair = (
+                elev_valid[r_src_s:r_src_e, c_src_s:c_src_e]
+                & elev_valid[r_dst_s:r_dst_e, c_dst_s:c_dst_e]
+                & (initial_state.cell_state[r_dst_s:r_dst_e, c_dst_s:c_dst_e] != int(CellState.NON_BURNABLE))
+            )
+            slope_ab = (
+                elev[r_dst_s:r_dst_e, c_dst_s:c_dst_e]
+                - elev[r_src_s:r_src_e, c_src_s:c_src_e]
+            ) / g.distance_m
+            sf = compute_slope_factor(slope_ab, self.params)
+            dir_slope_factor[g.index, r_src_s:r_src_e, c_src_s:c_src_e] = np.where(
+                valid_pair, sf, 0.0
+            )
+            link_valid_static[g.index, r_src_s:r_src_e, c_src_s:c_src_e] = valid_pair
+
+        self._dir_slope_factor = dir_slope_factor
+        self._link_valid_static = link_valid_static
+
+        # Initialize arrival time raster: 0.0 on step-0 active ignitions, +inf elsewhere.
+        arrival = np.full((rows, cols), np.inf, dtype=np.float64)
+        init_burning = initial_state.cell_state == int(CellState.BURNING)
+        arrival[init_burning] = 0.0
+        self._arrival_time = arrival
+        self._parent_row = np.full((rows, cols), -1, dtype=np.int16)
+        self._parent_col = np.full((rows, cols), -1, dtype=np.int16)
+        self._arrival_dir = np.full((rows, cols), -1, dtype=np.int8)
+        self._edge_progress = np.zeros((8, rows, cols), dtype=np.float64)
+        self._prev_burning_mask = np.zeros((rows, cols), dtype=bool)
+        self._last_ros_grid = None
+        self._wind_history = []
+        self._max_ros_observed = 0.0
+        self._mean_ros_active_sum = 0.0
+        self._ros_step_samples = 0
+        self._initialized = True
+
+    def _compute_step_ros_grid(
+        self,
+        wind_speed_m_s: float,
+        wind_direction_from_deg: float,
+        current_state: SimulationState,
+    ) -> np.ndarray:
+        """Compute (8, H, W) directional ROS (m/min) for all cells in one interval."""
+        assert self._dir_slope_factor is not None
+        assert self._link_valid_static is not None
+        assert self._moisture_factor is not None
+        assert self._class_mult is not None
+
+        rows, cols = current_state.shape
+        if self._dataset_has_fuel_layer:
+            fuel_for_ros = current_state.fuel_remaining.astype(np.float64, copy=False)
+        else:
+            assert self._profile_fuel_arr is not None
+            fuel_for_ros = np.where(
+                current_state.fuel_remaining > np.float32(0.0),
+                self._profile_fuel_arr,
+                0.0,
+            )
+
+        f_fuel_cell = compute_fuel_factor(fuel_for_ros, self.params)
+        target_base_ros = (
+            self.params.base_ros_m_per_min
+            * f_fuel_cell
+            * self._moisture_factor
+            * self._class_mult
+        )
+        target_burnable_now = (
+            (current_state.cell_state == int(CellState.UNBURNED))
+            & (current_state.fuel_remaining > np.float32(0.0))
+            & (target_base_ros > 0.0)
+        )
+
+        ros_grid = np.zeros((8, rows, cols), dtype=np.float64)
+        u_e = np.array([g.unit_east for g in self._geom], dtype=np.float64)
+        u_n = np.array([g.unit_north for g in self._geom], dtype=np.float64)
+        f_wind_dirs, _ = compute_wind_factor(
+            wind_speed_m_s, wind_direction_from_deg, u_e, u_n, self.params
+        )
+
+        for g in self._geom:
+            dr, dc = g.drow, g.dcol
+            r_src_s = max(0, -dr)
+            r_src_e = rows - max(0, dr)
+            c_src_s = max(0, -dc)
+            c_src_e = cols - max(0, dc)
+            r_dst_s = max(0, dr)
+            r_dst_e = rows - max(0, -dr)
+            c_dst_s = max(0, dc)
+            c_dst_e = cols - max(0, -dc)
+
+            valid = (
+                self._link_valid_static[g.index, r_src_s:r_src_e, c_src_s:c_src_e]
+                & target_burnable_now[r_dst_s:r_dst_e, c_dst_s:c_dst_e]
+            )
+            raw = (
+                target_base_ros[r_dst_s:r_dst_e, c_dst_s:c_dst_e]
+                * float(f_wind_dirs[g.index])
+                * self._dir_slope_factor[g.index, r_src_s:r_src_e, c_src_s:c_src_e]
+            )
+            bounded = np.where(
+                valid & (raw > 0.0),
+                np.clip(raw, self.params.min_effective_ros_m_per_min, self.params.max_ros_m_per_min),
+                0.0,
+            )
+            ros_grid[g.index, r_src_s:r_src_e, c_src_s:c_src_e] = bounded
+        return ros_grid
+
+    def propose_spread(
+        self,
+        current_state: SimulationState,
+        environment: SpreadEnvironment,
+        rng: np.random.Generator,
+    ) -> SpreadProposal:
+        """Advance piecewise-constant MTT front across interval [t_start, t_end)."""
+        del rng  # Strictly deterministic solver.
+
+        if not self._initialized:
+            self.initialize_run(current_state, environment.dataset)
+
+        assert self._arrival_time is not None
+        assert self._parent_row is not None
+        assert self._parent_col is not None
+        assert self._arrival_dir is not None
+        assert self._edge_progress is not None
+        assert self._prev_burning_mask is not None
+
+        rows, cols = current_state.shape
+        dt_min = float(environment.grid.step_minutes)
+        t_start = float(environment.elapsed_minutes)
+        t_end = t_start + dt_min
+
+        # Resolve wind forcing for this interval (no silent zero-wind fallback).
+        ws_step = environment.weather_step
+        if ws_step is None and environment.dataset.weather is not None:
+            if environment.step in environment.dataset.weather.records["step"].values:
+                ws_step = environment.dataset.weather.get_step(environment.step)
+        wind_speed, wind_from_deg, wind_prov, wind_ref_h, wind_h_sem = _resolve_wind(
+            ws_step, self.estimated_profile
+        )
+        waf = (
+            float(self.params.wind_adjustment_factor)
+            if self.params.wind_adjustment_factor is not None
+            else 1.0
+        )
+        self._wind_history.append(
+            {
+                "step": environment.step,
+                "t_start_min": t_start,
+                "raw_wind_speed_m_s": round(wind_speed, 4),
+                "adjusted_wind_speed_m_s": round(wind_speed * waf, 4),
+                "wind_speed_m_s": round(wind_speed, 4),
+                "wind_direction_from_deg": round(wind_from_deg, 4),
+                "wind_reference_height_m": wind_ref_h,
+                "wind_height_semantics": wind_h_sem,
+                "wind_adjustment_factor": self.params.wind_adjustment_factor,
+                "provenance": wind_prov,
+            }
+        )
+
+        burning_now = current_state.cell_state == int(CellState.BURNING)
+        unburned_now = (current_state.cell_state == int(CellState.UNBURNED)) & (
+            current_state.fuel_remaining > np.float32(0.0)
+        )
+
+        # Clear any link whose target is no longer eligible unburned fuel.
+        for g in self._geom:
+            dr, dc = g.drow, g.dcol
+            r_src_s = max(0, -dr)
+            r_src_e = rows - max(0, dr)
+            c_src_s = max(0, -dc)
+            c_src_e = cols - max(0, dc)
+            r_dst_s = max(0, dr)
+            r_dst_e = rows - max(0, -dr)
+            c_dst_s = max(0, dc)
+            c_dst_e = cols - max(0, -dc)
+            target_ok = unburned_now[r_dst_s:r_dst_e, c_dst_s:c_dst_e]
+            cur_p = self._edge_progress[g.index, r_src_s:r_src_e, c_src_s:c_src_e]
+            self._edge_progress[g.index, r_src_s:r_src_e, c_src_s:c_src_e] = np.where(
+                target_ok, cur_p, 0.0
+            )
+
+        # Apply FrontPersistencePolicy on cells that transitioned out of BURNING.
+        stopped_burning = self._prev_burning_mask & (~burning_now)
+        if stopped_burning.any():
+            policy = self.params.front_persistence_policy
+            if policy == FrontPersistencePolicy.CANCEL_ON_BURNOUT:
+                self._edge_progress[:, stopped_burning] = 0.0
+            elif policy == FrontPersistencePolicy.PERSIST_PAST_BOUNDARY:
+                sub = self._edge_progress[:, stopped_burning]
+                self._edge_progress[:, stopped_burning] = np.where(
+                    sub >= self.params.front_persistence_min_progress, sub, 0.0
+                )
+            elif policy == FrontPersistencePolicy.PERSIST_AFTER_LAUNCH:
+                pass
+
+        # Register newly activated scheduled ignitions (step >= 1) at t_start.
+        newly_scheduled = burning_now & (~np.isfinite(self._arrival_time))
+        if newly_scheduled.any():
+            self._arrival_time[newly_scheduled] = t_start
+
+        persisting_mask = (~burning_now) & ((self._edge_progress > 0.0).any(axis=0))
+        if not burning_now.any() and not persisting_mask.any():
+            self._prev_burning_mask = burning_now.copy()
+            self._last_ros_grid = None
+            return SpreadProposal(
+                proposed_ignitions=np.zeros((rows, cols), dtype=bool),
+                model_name=self.model_name,
+                model_kind=self.model_kind,
+                metadata={"active_burning": 0, "persisting_fronts": 0, "arrived_this_interval": 0},
+            )
+
+        ros_grid = self._compute_step_ros_grid(wind_speed, wind_from_deg, current_state)
+        self._last_ros_grid = ros_grid
+
+        # Drop any detached persisting link whose current interval ROS is zero.
+        if persisting_mask.any():
+            zero_detached = persisting_mask[None, :, :] & (ros_grid <= 0.0)
+            if zero_detached.any():
+                self._edge_progress[zero_detached] = 0.0
+
+        pos_ros = ros_grid > 0.0
+        if pos_ros.any():
+            self._max_ros_observed = max(self._max_ros_observed, float(ros_grid[pos_ros].max()))
+            self._mean_ros_active_sum += float(ros_grid[pos_ros].mean())
+            self._ros_step_samples += 1
+
+        # Push initial candidate arrivals from BURNING cells and surviving persisting links.
+        # Heap tuple: (t_cand, target_r, target_c, dir_idx, src_r, src_c)
+        heap: list[tuple[float, int, int, int, int, int]] = []
+        active_sources = burning_now | ((self._edge_progress > 0.0).any(axis=0))
+        src_rs, src_cs = np.nonzero(active_sources)
+        for sr, sc in zip(src_rs.tolist(), src_cs.tolist()):
+            is_burning_src = bool(burning_now[sr, sc])
+            for g in self._geom:
+                prog = float(self._edge_progress[g.index, sr, sc])
+                if not is_burning_src and prog <= 0.0:
+                    continue
+                rate = float(ros_grid[g.index, sr, sc])
+                if rate <= 0.0:
+                    continue
+                rem_dist = g.distance_m * (1.0 - prog)
+                if rem_dist <= 0.0:
+                    rem_dist = 0.0
+                t_cand = t_start + rem_dist / rate
+                if t_cand <= t_end:
+                    heapq.heappush(
+                        heap,
+                        (t_cand, sr + g.drow, sc + g.dcol, g.index, sr, sc),
+                    )
+
+        claimed = np.zeros((rows, cols), dtype=bool)
+        new_active_start_times: dict[tuple[int, int], float] = {}
+
+        while heap:
+            t_cand, tr, tc, dir_idx, sr, sc = heapq.heappop(heap)
+            if not unburned_now[tr, tc]:
+                continue
+            if claimed[tr, tc]:
+                continue
+            if t_cand >= self._arrival_time[tr, tc]:
+                continue
+
+            claimed[tr, tc] = True
+            self._arrival_time[tr, tc] = t_cand
+            self._parent_row[tr, tc] = sr
+            self._parent_col[tr, tc] = sc
+            self._arrival_dir[tr, tc] = dir_idx
+            new_active_start_times[(tr, tc)] = t_cand
+
+            if self.params.allow_substep_chaining and t_cand < t_end:
+                for g in self._geom:
+                    rate = float(ros_grid[g.index, tr, tc])
+                    if rate <= 0.0:
+                        continue
+                    nr, nc = tr + g.drow, tc + g.dcol
+                    if not (0 <= nr < rows and 0 <= nc < cols):
+                        continue
+                    if not unburned_now[nr, nc] or claimed[nr, nc]:
+                        continue
+                    t_next = t_cand + g.distance_m / rate
+                    if t_next <= t_end and t_next < self._arrival_time[nr, nc]:
+                        heapq.heappush(heap, (t_next, nr, nc, g.index, tr, tc))
+
+        # Advance link progress over remaining interval duration for all incomplete links
+        # (both currently BURNING sources and surviving detached persisting fronts).
+        still_unburned = unburned_now & (~claimed)
+        for g in self._geom:
+            dr, dc = g.drow, g.dcol
+            r_src_s = max(0, -dr)
+            r_src_e = rows - max(0, dr)
+            c_src_s = max(0, -dc)
+            c_src_e = cols - max(0, dc)
+            r_dst_s = max(0, dr)
+            r_dst_e = rows - max(0, -dr)
+            c_dst_s = max(0, dc)
+            c_dst_e = cols - max(0, -dc)
+
+            prev_p = self._edge_progress[g.index, r_src_s:r_src_e, c_src_s:c_src_e]
+            active_links = (
+                (burning_now[r_src_s:r_src_e, c_src_s:c_src_e] | (prev_p > 0.0))
+                & still_unburned[r_dst_s:r_dst_e, c_dst_s:c_dst_e]
+                & (ros_grid[g.index, r_src_s:r_src_e, c_src_s:c_src_e] > 0.0)
+            )
+            inc = ros_grid[g.index, r_src_s:r_src_e, c_src_s:c_src_e] * dt_min / g.distance_m
+            updated_p = np.minimum(1.0 - 1e-12, prev_p + inc)
+            self._edge_progress[g.index, r_src_s:r_src_e, c_src_s:c_src_e] = np.where(
+                active_links, updated_p, 0.0
+            )
+
+        # Sub-step fractional progress for cells that newly arrived at t_cand < t_end.
+        if self.params.allow_substep_chaining and new_active_start_times:
+            for (ar, ac), t_arr in new_active_start_times.items():
+                rem_time = t_end - t_arr
+                if rem_time <= 0.0:
+                    continue
+                for g in self._geom:
+                    rate = float(ros_grid[g.index, ar, ac])
+                    if rate <= 0.0:
+                        continue
+                    nr, nc = ar + g.drow, ac + g.dcol
+                    if 0 <= nr < rows and 0 <= nc < cols and still_unburned[nr, nc]:
+                        self._edge_progress[g.index, ar, ac] = min(
+                            1.0 - 1e-12, (rate * rem_time) / g.distance_m
+                        )
+
+        self._prev_burning_mask = burning_now.copy()
+
+        return SpreadProposal(
+            proposed_ignitions=claimed,
+            model_name=self.model_name,
+            model_kind=self.model_kind,
+            metadata={
+                "t_start_min": t_start,
+                "t_end_min": t_end,
+                "wind_speed_m_s": wind_speed,
+                "adjusted_wind_speed_m_s": wind_speed * waf,
+                "wind_direction_from_deg": wind_from_deg,
+                "persisting_source_cells": int(persisting_mask.sum()),
+                "arrived_this_interval": int(claimed.sum()),
+            },
+        )
+
+    def has_active_fronts(self, state: SimulationState) -> bool:
+        """Return True if any fire cells or persisting post-burnout fronts can propagate."""
+        if state.burning_count > 0:
+            return True
+        if (
+            not self._initialized
+            or self._edge_progress is None
+            or self.params.front_persistence_policy == FrontPersistencePolicy.CANCEL_ON_BURNOUT
+        ):
+            return False
+
+        rows, cols = state.shape
+        unburned_ok = (state.cell_state == int(CellState.UNBURNED)) & (
+            state.fuel_remaining > np.float32(0.0)
+        )
+        policy = self.params.front_persistence_policy
+        min_prog = self.params.front_persistence_min_progress
+
+        for g in self._geom:
+            dr, dc = g.drow, g.dcol
+            r_src_s = max(0, -dr)
+            r_src_e = rows - max(0, dr)
+            c_src_s = max(0, -dc)
+            c_src_e = cols - max(0, dc)
+            r_dst_s = max(0, dr)
+            r_dst_e = rows - max(0, -dr)
+            c_dst_s = max(0, dc)
+            c_dst_e = cols - max(0, -dc)
+
+            prog = self._edge_progress[g.index, r_src_s:r_src_e, c_src_s:c_src_e]
+            if policy == FrontPersistencePolicy.PERSIST_PAST_BOUNDARY:
+                prog_ok = prog >= min_prog
+            else:
+                prog_ok = prog > 0.0
+            if not prog_ok.any():
+                continue
+            dst_ok = unburned_ok[r_dst_s:r_dst_e, c_dst_s:c_dst_e]
+            if self._last_ros_grid is not None:
+                ros_ok = self._last_ros_grid[g.index, r_src_s:r_src_e, c_src_s:c_src_e] > 0.0
+            else:
+                ros_ok = True
+            if (prog_ok & dst_ok & ros_ok).any():
+                return True
+        return False
+
+    def get_arrival_time_minutes(self) -> np.ndarray:
+        """Return defensive read-only copy of fire-front arrival times (min; inf if unreached)."""
+        if self._arrival_time is None:
+            raise RuntimeError("PhysicsInformedSpreadModel has not been initialized yet.")
+        out = self._arrival_time.copy()
+        out.setflags(write=False)
+        return out
+
+    def get_spread_diagnostics(self) -> dict[str, Any]:
+        if self._arrival_time is None:
+            return {}
+        finite = np.isfinite(self._arrival_time)
+        return {
+            "solver_formulation": SOLVER_FORMULATION_NAME,
+            "front_persistence_policy": self.params.front_persistence_policy.value,
+            "front_persistence_min_progress": self.params.front_persistence_min_progress,
+            "arrived_cell_count": int(finite.sum()),
+            "unarrived_cell_count": int((~finite).sum()),
+            "min_arrival_time_min": round(float(self._arrival_time[finite].min()), 4)
+            if finite.any()
+            else None,
+            "max_arrival_time_min": round(float(self._arrival_time[finite].max()), 4)
+            if finite.any()
+            else None,
+            "max_ros_observed_m_per_min": round(self._max_ros_observed, 4),
+            "mean_active_ros_m_per_min": round(
+                self._mean_ros_active_sum / self._ros_step_samples, 4
+            )
+            if self._ros_step_samples > 0
+            else 0.0,
+            "effective_moisture_multiplier": self._effective_moisture_multiplier,
+        }
+
+    def get_capability_report(self) -> dict[str, Any]:
+        return self._capability_report.to_dict() if self._capability_report else {}
+
+    def get_effective_config(self) -> dict[str, Any]:
+        return self.params.to_dict()
+
+    def get_forcing_summary(self) -> dict[str, Any]:
+        if not self._wind_history:
+            return {"steps_recorded": 0}
+        raw_speeds = [w["raw_wind_speed_m_s"] for w in self._wind_history]
+        adj_speeds = [w["adjusted_wind_speed_m_s"] for w in self._wind_history]
+        return {
+            "steps_recorded": len(self._wind_history),
+            "temporal_assumption": "piecewise_constant_per_10min_interval",
+            "wind_reference_height_m": self._wind_history[0]["wind_reference_height_m"],
+            "wind_height_semantics": self._wind_history[0]["wind_height_semantics"],
+            "wind_adjustment_factor": self.params.wind_adjustment_factor,
+            "wind_adjustment_provenance": self.params.wind_adjustment_provenance,
+            "wind_speed_min_m_s": min(raw_speeds),
+            "wind_speed_max_m_s": max(raw_speeds),
+            "adjusted_wind_speed_min_m_s": min(adj_speeds),
+            "adjusted_wind_speed_max_m_s": max(adj_speeds),
+            "first_step": self._wind_history[0],
+            "last_step": self._wind_history[-1],
+        }
+
+    def get_limitations(self) -> tuple[str, ...]:
+        return (
+            f"Solver is an {SOLVER_FORMULATION_NAME}, NOT classical continuous-wavelet Finney (2002) FlamMap MTT (up to ~8.21% octagonal path anisotropy).",
+            "Reduced-order factorized ROS model; NOT a calibrated Rothermel (1972) fuel-bed or midflame-wind implementation.",
+            (
+                "Slope factor F_slope = clip(exp(c_up*max(0,tan(theta)) - c_down*max(0,-tan(theta))), 0.25, 6.0) "
+                "is an uncalibrated tangent-gradient heuristic (NOT equivalent to Noble et al. 1980 exp(0.069*theta_deg))."
+            ),
+            f"Wind adjustment factor: {self.params.wind_adjustment_factor} ({self.params.wind_adjustment_provenance}).",
+            f"Source-cell burnout front-persistence policy: {self.params.front_persistence_policy.value} (min_progress={self.params.front_persistence_min_progress}).",
+            "Piecewise-constant environmental forcing within each 10-minute interval.",
+            "Does not model super-links, ember spotting, crown-fire transition, or radiant preheating.",
+            f"Calibration status: {self.params.calibration_status}.",
+        )
