@@ -1,6 +1,7 @@
 """Multi-agent orchestration controller integrated with the 10-minute fire loop."""
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from types import MappingProxyType
@@ -343,14 +344,19 @@ class MultiAgentController:
             stateless; any future stateful policy MUST either remain stateless or
             be overridden explicitly via ``dispatch_policy=...`` during rollouts.
         """
-        from fireline.simulation.checkpoint import freeze_event, freeze_nested, thaw_event
+        from fireline.simulation.checkpoint import (
+            freeze_event,
+            freeze_nested,
+            thaw_event,
+            thaw_nested,
+        )
 
         cloned = object.__new__(MultiAgentController)
         # Defensively copy nested mutable dict inside TraversabilityPolicy.
         trav_copy = replace(
             self.config.traversability,
-            landcover_cost_multipliers=dict(
-                self.config.traversability.landcover_cost_multipliers
+            landcover_cost_multipliers=thaw_nested(
+                dict(self.config.traversability.landcover_cost_multipliers)
             ),
         )
         if freeze_buffers:
@@ -507,6 +513,36 @@ class MultiAgentController:
                     f"Forced dispatch decision for unit {dec.unit_id!r} has route=None."
                 )
             validate_route_continuity(dec.route)
+            if (
+                not math.isfinite(dec.route.total_distance_m)
+                or dec.route.total_distance_m < 0.0
+                or not math.isfinite(dec.route.total_weighted_cost_m)
+                or dec.route.total_weighted_cost_m < 0.0
+                or not math.isfinite(dec.route.estimated_travel_minutes)
+                or dec.route.estimated_travel_minutes < 0.0
+            ):
+                raise ValueError(
+                    f"Forced dispatch route for unit {dec.unit_id!r} contains invalid aggregate route metrics."
+                )
+            for idx in range(dec.route.num_legs):
+                leg_d = float(dec.route.leg_distances_m[idx])
+                leg_m = float(dec.route.leg_cost_multipliers[idx])
+                leg_t = float(dec.route.leg_travel_times_min[idx])
+                if not math.isfinite(leg_d) or leg_d <= 0.0:
+                    raise ValueError(
+                        f"Forced dispatch route for unit {dec.unit_id!r} has non-positive or "
+                        f"non-finite leg_distances_m[{idx}]={leg_d}."
+                    )
+                if not math.isfinite(leg_m) or leg_m < 1.0 - _EPS:
+                    raise ValueError(
+                        f"Forced dispatch route for unit {dec.unit_id!r} has invalid "
+                        f"leg_cost_multipliers[{idx}]={leg_m} (< 1.0)."
+                    )
+                if not math.isfinite(leg_t) or leg_t < 0.0:
+                    raise ValueError(
+                        f"Forced dispatch route for unit {dec.unit_id!r} has invalid "
+                        f"leg_travel_times_min[{idx}]={leg_t}."
+                    )
             if dec.route.start_cell != u.position:
                 raise ValueError(
                     f"Forced dispatch route start {dec.route.start_cell} != unit "
@@ -639,12 +675,16 @@ class MultiAgentController:
             raise RuntimeError(
                 "Cannot advance a frozen MultiAgentController snapshot; call clone() first."
             )
+        from fireline.simulation.checkpoint import thaw_event
+
         step = prepared.step
         elapsed_start = prepared.elapsed_start
         dt_minutes = prepared.dt_minutes
         elapsed_end = elapsed_start + dt_minutes
         new_events: list[AgentEvent] = (
-            list(prepared.pre_dispatch_events) if include_prepared_events else []
+            [thaw_event(ev) for ev in prepared.pre_dispatch_events]
+            if include_prepared_events
+            else []
         )
         suppressed_mask = np.zeros(sim_state.shape, dtype=bool)
         completion_times: dict[tuple[int, int], float] = {}

@@ -1063,6 +1063,44 @@ def test_c1_forced_dispatch_enforces_target_claims_capacity_and_route_constraint
             ),
         )
 
+    # 6. Reject forced route with tampered leg_cost_multipliers (<1.0) or leg_distances_m (<=0).
+    boost_route = PlannedRoute(
+        waypoints=((2, 1), (1, 1)),
+        leg_distances_m=(100.0,),
+        leg_cost_multipliers=(0.1,),
+        leg_travel_times_min=(0.05,),
+        total_distance_m=100.0,
+        total_weighted_cost_m=10.0,
+        estimated_travel_minutes=0.05,
+    )
+    with pytest.raises(ValueError, match="leg_cost_multipliers"):
+        run_simulation_from_checkpoint(
+            ckpt_same,
+            ds,
+            rollout_steps=1,
+            forced_first_step_plan=DispatchPlan(
+                decisions=(DispatchDecision("U1", SuppressionTarget("fire:2,2", 2, 2, 1, 1, 141.4, 0, 0.0), boost_route, 0.0, "c", "boost"),)
+            ),
+        )
+    zero_dist_route = PlannedRoute(
+        waypoints=((2, 1), (1, 1)),
+        leg_distances_m=(0.0,),
+        leg_cost_multipliers=(1.0,),
+        leg_travel_times_min=(0.0,),
+        total_distance_m=0.0,
+        total_weighted_cost_m=0.0,
+        estimated_travel_minutes=0.0,
+    )
+    with pytest.raises(ValueError, match="leg_distances_m"):
+        run_simulation_from_checkpoint(
+            ckpt_same,
+            ds,
+            rollout_steps=1,
+            forced_first_step_plan=DispatchPlan(
+                decisions=(DispatchDecision("U1", SuppressionTarget("fire:2,2", 2, 2, 1, 1, 141.4, 0, 0.0), zero_dist_route, 0.0, "c", "zero"),)
+            ),
+        )
+
 
 def test_c2_checkpoint_deep_immutability_and_runnable_clone_thawing() -> None:
     """C2 regression: all nested Python containers in SimulationCheckpoint are frozen, runnable clones thawed."""
@@ -1142,6 +1180,54 @@ def test_c2_checkpoint_deep_immutability_and_runnable_clone_thawing() -> None:
     assert isinstance(resumed.agent_events[0].metadata, dict)
     assert isinstance(resumed.snapshots[0].unit_snapshots[0], dict)
 
+    # Also verify prepared_pre_dispatch.pre_dispatch_events are deeply frozen on STAGE1_PRE_DISPATCH
+    # checkpoints and thawed on direct execute_post_prepare_pre_spread execution.
+    ds_s1 = _make_grid_dataset(
+        rows=7,
+        cols=7,
+        fuel_val=4.0,
+        units=(UnitSpec("U1", row=0, col=0, travel_speed_m_s=0.1, suppression_capacity_units=80.0, suppression_rate_units_per_min=2.0, cooldown_minutes=10.0),),
+        horizon_steps=6,
+    )
+    ckpt_s1 = capture_simulation_checkpoint(
+        ds_s1,
+        at_step=1,
+        boundary=CheckpointBoundary.STAGE1_PRE_DISPATCH,
+        ignitions=(IgnitionEvent("F_S1", row=4, col=4, step=0),),
+        config=SimulationConfig(horizon_steps=6, enable_agents=True),
+        spread_model=PhysicsInformedSpreadModel(params),
+        agent_config=acfg,
+    )
+    assert ckpt_s1.prepared_pre_dispatch is not None
+    # Synthesize a pre-dispatch event with metadata onto prepared_pre_dispatch and rebuild checkpoint.
+    from dataclasses import replace as _dc_rep
+    from fireline.agents.events import AgentEvent, AgentEventType
+    prep_with_ev = _dc_rep(
+        ckpt_s1.prepared_pre_dispatch,
+        pre_dispatch_events=(
+            AgentEvent(
+                event_type=AgentEventType.ASSIGNMENT_CANCELLED,
+                step=1,
+                elapsed_minutes=10.0,
+                unit_id="U1",
+                metadata={"nested": [1, 2]},
+            ),
+        ),
+    )
+    ckpt_s1_ev = _dc_rep(ckpt_s1, prepared_pre_dispatch=prep_with_ev)
+    assert isinstance(ckpt_s1_ev.prepared_pre_dispatch.pre_dispatch_events[0].metadata, MappingProxyType)
+    assert isinstance(ckpt_s1_ev.prepared_pre_dispatch.pre_dispatch_events[0].metadata["nested"], tuple)
+    with pytest.raises(TypeError):
+        ckpt_s1_ev.prepared_pre_dispatch.pre_dispatch_events[0].metadata["tamper"] = True  # type: ignore[index]
+    runnable_s1_c = ckpt_s1_ev.controller_snapshot.clone(retain_history=True, freeze_buffers=False)
+    out_pre = runnable_s1_c.execute_post_prepare_pre_spread(
+        ckpt_s1_ev.current_state,
+        ckpt_s1_ev.prepared_pre_dispatch,
+        include_prepared_events=True,
+    )
+    assert isinstance(out_pre.new_agent_events[0].metadata, dict)
+    assert isinstance(out_pre.new_agent_events[0].metadata["nested"], list)
+
 
 def test_c3_simulation_id_distinguishes_step_indexed_crn_while_preserving_legacy_ids() -> None:
     """C3 regression: step_indexed_crn=True gets distinct simulation_id; False preserves baseline."""
@@ -1206,6 +1292,28 @@ def test_c4_retain_history_false_collects_strictly_rollout_only_records() -> Non
     assert all(ev.step >= 3 for ev in out_roll.simulation_events)
     assert out_roll.agent_events is not None
     assert all(ev.step >= 2 for ev in out_roll.agent_events)
+
+    # Zero-step rollout with retain_history=False must not emit pre-checkpoint snapshots or events.
+    ckpt_post = capture_simulation_checkpoint(
+        ds,
+        at_step=2,
+        boundary=CheckpointBoundary.POST_STEP,
+        ignitions=(IgnitionEvent("F0", row=3, col=3, step=0),),
+        config=SimulationConfig(horizon_steps=8, enable_agents=True),
+        spread_model=PhysicsInformedSpreadModel(),
+        retain_history=True,
+    )
+    out_zero = run_simulation_from_checkpoint(
+        ckpt_post,
+        ds,
+        rollout_steps=0,
+        retain_history=False,
+        collect_snapshots=True,
+        collect_events=True,
+    )
+    assert out_zero.snapshots == ()
+    assert out_zero.simulation_events == ()
+    assert out_zero.agent_events == ()
 
     # Disallow retain_history=True when checkpoint itself discarded history.
     ckpt_no_hist = capture_simulation_checkpoint(

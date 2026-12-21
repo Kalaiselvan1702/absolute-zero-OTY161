@@ -1591,7 +1591,11 @@ def run_simulation_from_checkpoint(
                 )
             )
 
-    if snapshots is not None and (not snapshots or snapshots[-1].step != current_state.step):
+    if (
+        snapshots is not None
+        and (retain_history or branch_steps_executed > 0)
+        and (not snapshots or snapshots[-1].step != current_state.step)
+    ):
         snapshots.append(
             _make_snapshot(
                 checkpoint.simulation_id,

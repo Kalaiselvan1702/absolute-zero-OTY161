@@ -293,6 +293,15 @@ class SimulationCheckpoint:
             "snapshots",
             tuple(freeze_snapshot(s) for s in self.snapshots),
         )
+        if self.prepared_pre_dispatch is not None:
+            frozen_prep_events = tuple(
+                freeze_event(ev) for ev in self.prepared_pre_dispatch.pre_dispatch_events
+            )
+            object.__setattr__(
+                self,
+                "prepared_pre_dispatch",
+                replace(self.prepared_pre_dispatch, pre_dispatch_events=frozen_prep_events),
+            )
 
         if not self.checkpoint_digest:
             digest = _derive_checkpoint_digest(
