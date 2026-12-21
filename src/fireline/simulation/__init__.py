@@ -10,7 +10,21 @@ from fireline.simulation.controlled_scenarios import (
     build_scenario_d_fuel_moisture,
     summarize_scenario_provenance,
 )
-from fireline.simulation.engine import SimulationResult, run_simulation
+from fireline.simulation.checkpoint import (
+    ASSET_EXPOSURE_EVALUATED,
+    ASSET_EXPOSURE_UNAVAILABLE,
+    CausalMode,
+    CheckpointBoundary,
+    RolloutOutcome,
+    SimulationCheckpoint,
+)
+from fireline.simulation.engine import (
+    SimulationResult,
+    capture_simulation_checkpoint,
+    continue_simulation_from_checkpoint,
+    run_simulation,
+    run_simulation_from_checkpoint,
+)
 from fireline.simulation.events import (
     CompletionReason,
     SimulationEvent,
@@ -55,6 +69,7 @@ from fireline.simulation.sensitivity import (
     run_sensitivity_analysis,
 )
 from fireline.simulation.spread_base import (
+    CloneableSpreadModel,
     SpreadEnvironment,
     SpreadModel,
     SpreadProposal,
@@ -86,7 +101,12 @@ from fireline.simulation.state import (
 
 __all__ = [
     "ALLOWED_OVERRIDE_PROVENANCE_KINDS",
+    "ASSET_EXPOSURE_EVALUATED",
+    "ASSET_EXPOSURE_UNAVAILABLE",
+    "CausalMode",
     "CellState",
+    "CheckpointBoundary",
+    "CloneableSpreadModel",
     "CompletionReason",
     "DEFAULT_SENSITIVITY_PARAMETERS",
     "DirectionalLinkDiagnostic",
@@ -107,10 +127,12 @@ __all__ = [
     "PhysicsInformedSpreadModel",
     "PhysicsInputMode",
     "PhysicsSpreadParameters",
+    "RolloutOutcome",
     "SOLVER_FORMULATION_NAME",
     "SensitivityAnalysisReport",
     "SensitivityCaseResult",
     "SimulationCapabilityReport",
+    "SimulationCheckpoint",
     "SimulationConfig",
     "SimulationEvent",
     "SimulationEventType",
@@ -131,6 +153,7 @@ __all__ = [
     "build_scenario_b_cardinal_wind",
     "build_scenario_c_planar_slope",
     "build_scenario_d_fuel_moisture",
+    "capture_simulation_checkpoint",
     "compute_fuel_consumption",
     "compute_fuel_factor",
     "compute_fuel_mass_kg",
@@ -141,6 +164,7 @@ __all__ = [
     "compute_simulation_metrics",
     "compute_slope_factor",
     "compute_wind_factor",
+    "continue_simulation_from_checkpoint",
     "evaluate_fuel_mass_conservation",
     "evaluate_neighbor_links",
     "initialize_fuel_arrays",
@@ -150,6 +174,7 @@ __all__ = [
     "resolve_step_ignitions",
     "run_sensitivity_analysis",
     "run_simulation",
+    "run_simulation_from_checkpoint",
     "summarize_scenario_provenance",
     "validate_state_transition",
     "validate_unique_ignition_ids",

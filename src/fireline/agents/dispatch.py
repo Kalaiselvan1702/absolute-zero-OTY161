@@ -347,3 +347,28 @@ class NearestFeasibleDispatchPolicy:
                 )
 
         return DispatchPlan(decisions=tuple(decisions), rejections=tuple(rejections))
+
+
+class HoldIdleDispatchPolicy:
+    """Explicit no-op dispatch policy leaving all AVAILABLE units idle.
+
+    Used for isolated counterfactual branches so existing MOVING, SUPPRESSING,
+    and COOLDOWN missions continue normally while no new unintended assignments
+    are created for idle units.
+    """
+
+    policy_name: str = "hold_idle_policy"
+
+    def plan_dispatch(
+        self,
+        agents: Mapping[str, AgentRuntimeState],
+        sim_state: SimulationState,
+        dataset: FirelineDataset,
+        *,
+        step: int,
+        elapsed_minutes: float,
+        traversability_policy: TraversabilityPolicy,
+        required_effort_fn: Mapping[tuple[int, int], float] | None = None,
+    ) -> DispatchPlan:
+        del agents, sim_state, dataset, step, elapsed_minutes, traversability_policy, required_effort_fn
+        return DispatchPlan()

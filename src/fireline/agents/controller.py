@@ -1,8 +1,9 @@
 """Multi-agent orchestration controller integrated with the 10-minute fire loop."""
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from types import MappingProxyType
 from typing import Any
 
 import numpy as np
@@ -14,11 +15,12 @@ from fireline.agents.contracts import (
 )
 from fireline.agents.dispatch import (
     DispatchConfig,
+    DispatchPlan,
     DispatchPolicy,
     NearestFeasibleDispatchPolicy,
 )
 from fireline.agents.events import AgentEvent, AgentEventType
-from fireline.agents.movement import advance_agent_movement
+from fireline.agents.movement import advance_agent_movement, validate_route_continuity
 from fireline.agents.suppression import (
     DEFAULT_BASE_EFFORT_THRESHOLD_UNITS,
     SuppressionConfig,
@@ -52,6 +54,30 @@ class PreSpreadAgentOutcome:
     new_agent_events: tuple[AgentEvent, ...]
 
 
+@dataclass(frozen=True)
+class PreparedPreDispatch:
+    """Immutable snapshot of Stage-1 pre-dispatch bookkeeping already executed at t_k.
+
+    Captures cooldown-start tracking, released extinguished targets, required
+    suppression efforts, and natural burnout bounds so a STAGE1_PRE_DISPATCH
+    checkpoint resumes cleanly at dispatch without repeating step-k cleanup.
+    """
+
+    step: int
+    elapsed_start: float
+    dt_minutes: float
+    fuel_consumption_rate_kg_m2_per_min: float | None
+    req_effort_map: tuple[tuple[tuple[int, int], float], ...]
+    burnout_map: tuple[tuple[tuple[int, int], float], ...]
+    pre_dispatch_events: tuple[AgentEvent, ...] = ()
+
+    def req_effort_dict(self) -> dict[tuple[int, int], float]:
+        return dict(self.req_effort_map)
+
+    def burnout_dict(self) -> dict[tuple[int, int], float]:
+        return dict(self.burnout_map)
+
+
 class MultiAgentController:
     """Deterministic stateful controller executing Stages 1-4 and 6 on the engine clock.
 
@@ -66,6 +92,21 @@ class MultiAgentController:
                                  decrement cooldown for units already in COOLDOWN at t_k.
         Stage 7 (in engine.py):  Record snapshot & structured event logs.
     """
+
+    _CONTROLLER_ATTRS: frozenset[str] = frozenset(
+        {
+            "config",
+            "dispatch_policy",
+            "dataset",
+            "states",
+            "suppression_effort",
+            "events",
+            "total_capacity_consumed",
+            "targets_suppressed_count",
+            "_suppressed_cells_seen",
+            "_units_in_cooldown_at_step_start",
+        }
+    )
 
     def __init__(
         self,
@@ -273,7 +314,237 @@ class MultiAgentController:
     def unit_snapshots(self) -> tuple[dict[str, Any], ...]:
         return tuple(self.states[uid].to_snapshot_dict() for uid in sorted(self.states))
 
-    def step_pre_spread(
+    def clone(
+        self,
+        *,
+        retain_history: bool = True,
+        dispatch_policy: DispatchPolicy | None = None,
+        freeze_buffers: bool = False,
+    ) -> MultiAgentController:
+        """Create an isolated runtime clone of this controller.
+
+        Args:
+            retain_history: When True (continuation mode), copies full ``events``
+                history for exact split-run equivalence. When False (lightweight
+                counterfactual mode), drops prior event records while retaining
+                every runtime/cumulative state variable required for simulation
+                and metrics.
+            dispatch_policy: Optional override dispatch policy for the cloned
+                controller (never mutates the parent controller's policy).
+            freeze_buffers: When True, marks ``suppression_effort`` and all nested
+                Python containers (``states``, ``events``, tracking sets, and
+                traversability multiplier map) read-only inside stored checkpoints;
+                when False, thaws them into fresh mutable copies for active execution.
+
+        Note (T1):
+            When ``dispatch_policy=None``, the parent's ``self.dispatch_policy``
+            reference is aliased directly onto the clone. Existing baseline policies
+            (``NearestFeasibleDispatchPolicy``, ``HoldIdleDispatchPolicy``) are
+            stateless; any future stateful policy MUST either remain stateless or
+            be overridden explicitly via ``dispatch_policy=...`` during rollouts.
+        """
+        from fireline.simulation.checkpoint import freeze_event, freeze_nested, thaw_event
+
+        cloned = object.__new__(MultiAgentController)
+        # Defensively copy nested mutable dict inside TraversabilityPolicy.
+        trav_copy = replace(
+            self.config.traversability,
+            landcover_cost_multipliers=dict(
+                self.config.traversability.landcover_cost_multipliers
+            ),
+        )
+        if freeze_buffers:
+            object.__setattr__(
+                trav_copy,
+                "landcover_cost_multipliers",
+                freeze_nested(dict(self.config.traversability.landcover_cost_multipliers)),
+            )
+        cloned.config = replace(self.config, traversability=trav_copy)
+        cloned.dispatch_policy = (
+            dispatch_policy if dispatch_policy is not None else self.dispatch_policy
+        )
+        cloned.dataset = self.dataset
+
+        states_dict = {uid: self.states[uid] for uid in sorted(self.states)}
+        cloned.states = MappingProxyType(states_dict) if freeze_buffers else states_dict  # type: ignore[assignment]
+
+        eff = np.array(self.suppression_effort, dtype=np.float32, copy=True)
+        if freeze_buffers:
+            eff.setflags(write=False)
+        cloned.suppression_effort = eff
+
+        if not retain_history:
+            cloned.events = () if freeze_buffers else []  # type: ignore[assignment]
+        elif freeze_buffers:
+            cloned.events = tuple(freeze_event(ev) for ev in self.events)  # type: ignore[assignment]
+        else:
+            cloned.events = [thaw_event(ev) for ev in self.events]
+
+        cloned.total_capacity_consumed = float(self.total_capacity_consumed)
+        cloned.targets_suppressed_count = int(self.targets_suppressed_count)
+        cloned._suppressed_cells_seen = (
+            frozenset(self._suppressed_cells_seen)  # type: ignore[assignment]
+            if freeze_buffers
+            else set(self._suppressed_cells_seen)
+        )
+        cloned._units_in_cooldown_at_step_start = (
+            frozenset(self._units_in_cooldown_at_step_start)  # type: ignore[assignment]
+            if freeze_buffers
+            else set(self._units_in_cooldown_at_step_start)
+        )
+        return cloned
+
+    def _validate_forced_dispatch_plan(
+        self,
+        plan: DispatchPlan,
+        sim_state: SimulationState,
+        *,
+        required_effort_fn: Mapping[tuple[int, int], float] | None = None,
+    ) -> None:
+        """Strictly validate forced Stage-1 dispatch against all policy and route constraints."""
+        dcfg = self.config.dispatch
+        max_per_target = dcfg.max_units_per_target if dcfg.allow_multi_unit_same_target else 1
+
+        seen_units: set[str] = set()
+        target_claims: dict[tuple[int, int], int] = {}
+        reserved_eng: dict[tuple[int, int], str] = {}
+        for uid, u in self.states.items():
+            reserved_eng[u.position] = uid
+            if u.assigned_target is not None:
+                fc_active = u.assigned_target.fire_cell
+                target_claims[fc_active] = target_claims.get(fc_active, 0) + 1
+                reserved_eng[u.assigned_target.engagement_cell] = uid
+
+        active_fire_mask = sim_state.cell_state == int(CellState.BURNING)
+        all_positions = {u.position for u in self.states.values()}
+
+        for dec in plan.decisions:
+            if dec.unit_id not in self.states:
+                raise ValueError(f"Forced dispatch references unknown unit {dec.unit_id!r}.")
+            if dec.unit_id in seen_units:
+                raise ValueError(f"Forced dispatch contains duplicate assignment for unit {dec.unit_id!r}.")
+            seen_units.add(dec.unit_id)
+
+            u = self.states[dec.unit_id]
+            if u.status != UnitStatus.AVAILABLE:
+                raise ValueError(
+                    f"Forced dispatch unit {dec.unit_id!r} is not AVAILABLE (status={u.status.value})."
+                )
+            if u.remaining_cooldown_minutes > _EPS:
+                raise ValueError(
+                    f"Forced dispatch unit {dec.unit_id!r} is still in cooldown "
+                    f"({u.remaining_cooldown_minutes} min)."
+                )
+            min_cap = max(1e-12, float(dcfg.min_dispatch_capacity_units))
+            if u.remaining_capacity_units < min_cap:
+                raise ValueError(
+                    f"Forced dispatch unit {dec.unit_id!r} has insufficient remaining capacity "
+                    f"({u.remaining_capacity_units} < {min_cap})."
+                )
+
+            fr, fc = dec.target.fire_cell
+            if not self.dataset.grid.in_bounds(fr, fc):
+                raise ValueError(f"Forced dispatch target {(fr, fc)} is out of bounds.")
+            if int(sim_state.cell_state[fr, fc]) != int(CellState.BURNING):
+                raise ValueError(
+                    f"Forced dispatch target {(fr, fc)} is not BURNING at interval start "
+                    f"(state={int(sim_state.cell_state[fr, fc])})."
+                )
+
+            fire_cell = (fr, fc)
+            new_claims = target_claims.get(fire_cell, 0) + 1
+            if new_claims > max_per_target:
+                raise ValueError(
+                    f"Forced dispatch unit {dec.unit_id!r} targeting {fire_cell} violates "
+                    f"max_units_per_target={max_per_target} "
+                    f"(allow_multi_unit_same_target={dcfg.allow_multi_unit_same_target})."
+                )
+            target_claims[fire_cell] = new_claims
+
+            if dcfg.require_full_suppression_capacity:
+                if required_effort_fn is not None and fire_cell in required_effort_fn:
+                    req_e = float(required_effort_fn[fire_cell])
+                else:
+                    req_e = self.config.suppression.required_effort_units(
+                        float(sim_state.fuel_remaining[fr, fc])
+                    )
+                if u.remaining_capacity_units * u.suppression_effectiveness < req_e - _EPS:
+                    raise ValueError(
+                        f"Forced dispatch unit {dec.unit_id!r} lacks full suppression capacity "
+                        f"for target {fire_cell} (effective={u.remaining_capacity_units * u.suppression_effectiveness:.4f} < {req_e:.4f})."
+                    )
+
+            ecell = dec.target.engagement_cell
+            if not self.dataset.grid.in_bounds(ecell[0], ecell[1]):
+                raise ValueError(f"Forced dispatch engagement cell {ecell} is out of bounds.")
+            cheb_dist = max(abs(fr - ecell[0]), abs(fc - ecell[1]))
+            if cheb_dist > dcfg.engagement_range_cells:
+                raise ValueError(
+                    f"Forced dispatch engagement cell {ecell} exceeds "
+                    f"engagement_range_cells={dcfg.engagement_range_cells} from {fire_cell}."
+                )
+            if (
+                ecell == fire_cell
+                and dcfg.engagement_range_cells > 0
+                and not dcfg.allow_direct_target_cell_fallback
+            ):
+                raise ValueError(
+                    f"Forced dispatch direct engagement at active fire cell {fire_cell} is "
+                    "disabled (allow_direct_target_cell_fallback=False)."
+                )
+
+            if not self.config.allow_same_cell_occupancy:
+                holder = reserved_eng.get(ecell)
+                if holder is not None and holder != dec.unit_id:
+                    raise ValueError(
+                        f"Forced dispatch engagement cell {ecell} for unit {dec.unit_id!r} "
+                        f"conflicts with cell occupied/reserved by unit {holder!r}."
+                    )
+                reserved_eng[ecell] = dec.unit_id
+
+            if dec.route is None:
+                raise ValueError(
+                    f"Forced dispatch decision for unit {dec.unit_id!r} has route=None."
+                )
+            validate_route_continuity(dec.route)
+            if dec.route.start_cell != u.position:
+                raise ValueError(
+                    f"Forced dispatch route start {dec.route.start_cell} != unit "
+                    f"{dec.unit_id!r} position {u.position}."
+                )
+            if dec.route.goal_cell != ecell:
+                raise ValueError(
+                    f"Forced dispatch route goal {dec.route.goal_cell} != engagement cell {ecell}."
+                )
+
+            other_occupied = all_positions - {u.position}
+            allowed_goals = (fire_cell,) if ecell == fire_cell else ()
+            trav = build_traversability_grid(
+                self.dataset,
+                unit_constraints=u.movement_constraints,
+                policy=self.config.traversability,
+                active_fire_mask=active_fire_mask,
+                occupied_cells=set() if self.config.allow_same_cell_occupancy else other_occupied,
+                allowed_goal_cells=allowed_goals,
+            )
+            wps = dec.route.waypoints
+            for idx in range(len(wps) - 1):
+                r0, c0 = wps[idx]
+                r1, c1 = wps[idx + 1]
+                if not self.dataset.grid.in_bounds(r1, c1):
+                    raise ValueError(f"Forced dispatch route waypoint {(r1, c1)} out of bounds.")
+                if not trav.is_traversable(r1, c1):
+                    raise ValueError(
+                        f"Forced dispatch route for unit {dec.unit_id!r} enters non-traversable "
+                        f"or blocked cell {(r1, c1)}."
+                    )
+                if abs(r1 - r0) == 1 and abs(c1 - c0) == 1 and not trav.can_step_diagonal(r0, c0, r1, c1):
+                    raise ValueError(
+                        f"Forced dispatch route for unit {dec.unit_id!r} cuts across blocked "
+                        f"diagonal corner {(r0, c0)} -> {(r1, c1)}."
+                    )
+
+    def prepare_pre_dispatch(
         self,
         sim_state: SimulationState,
         *,
@@ -281,12 +552,17 @@ class MultiAgentController:
         elapsed_start: float,
         dt_minutes: float,
         fuel_consumption_rate_kg_m2_per_min: float | None = None,
-    ) -> PreSpreadAgentOutcome:
-        """Execute Stages 1-4: dispatch, movement, piecewise suppression, and event times."""
-        elapsed_end = elapsed_start + dt_minutes
+    ) -> PreparedPreDispatch:
+        """Execute Stage-1 pre-dispatch bookkeeping (cleanup & cooldown snapshot).
+
+        Captures the exact boundary immediately preceding new dispatch decisions
+        for interval ``[elapsed_start, elapsed_start + dt_minutes)``.
+        """
+        if not self.suppression_effort.flags.writeable:
+            raise RuntimeError(
+                "Cannot advance a frozen MultiAgentController snapshot; call clone() first."
+            )
         new_events: list[AgentEvent] = []
-        suppressed_mask = np.zeros(sim_state.shape, dtype=bool)
-        completion_times: dict[tuple[int, int], float] = {}
 
         # Snapshot which units were ALREADY in COOLDOWN at t_k so newly cooled units
         # do not receive a spurious cooldown decrement in the same interval.
@@ -300,7 +576,10 @@ class MultiAgentController:
             if u.assigned_target is not None:
                 fr, fc = u.assigned_target.fire_cell
                 if int(sim_state.cell_state[fr, fc]) != int(CellState.BURNING):
-                    had_effort = u.status == UnitStatus.SUPPRESSING and u.mission_effort_applied_units > _EPS
+                    had_effort = (
+                        u.status == UnitStatus.SUPPRESSING
+                        and u.mission_effort_applied_units > _EPS
+                    )
                     self.states[uid] = self._release_target(
                         u,
                         step=step,
@@ -312,30 +591,82 @@ class MultiAgentController:
 
         # Build required effort & natural fuel-burnout maps for burning cells.
         burn_rs, burn_cs = np.nonzero(sim_state.cell_state == int(CellState.BURNING))
-        req_effort_map = {
-            (int(r), int(c)): self.config.suppression.required_effort_units(
-                float(sim_state.fuel_remaining[r, c])
+        req_effort_items = tuple(
+            (
+                (int(r), int(c)),
+                self.config.suppression.required_effort_units(float(sim_state.fuel_remaining[r, c])),
             )
             for r, c in zip(burn_rs.tolist(), burn_cs.tolist())
-        }
-        burnout_map: dict[tuple[int, int], float] = {}
-        if fuel_consumption_rate_kg_m2_per_min is not None and fuel_consumption_rate_kg_m2_per_min > 0.0:
+        )
+        burnout_items: list[tuple[tuple[int, int], float]] = []
+        if (
+            fuel_consumption_rate_kg_m2_per_min is not None
+            and fuel_consumption_rate_kg_m2_per_min > 0.0
+        ):
             rate_f = float(fuel_consumption_rate_kg_m2_per_min)
             for r, c in zip(burn_rs.tolist(), burn_cs.tolist()):
-                burnout_map[(int(r), int(c))] = elapsed_start + (
-                    float(sim_state.fuel_remaining[r, c]) / rate_f
+                burnout_items.append(
+                    (
+                        (int(r), int(c)),
+                        elapsed_start + (float(sim_state.fuel_remaining[r, c]) / rate_f),
+                    )
                 )
 
-        # Stage 1: Baseline dispatch at t_k.
-        plan = self.dispatch_policy.plan_dispatch(
-            self.states,
-            sim_state,
-            self.dataset,
-            step=step,
-            elapsed_minutes=elapsed_start,
-            traversability_policy=self.config.traversability,
-            required_effort_fn=req_effort_map,
+        return PreparedPreDispatch(
+            step=int(step),
+            elapsed_start=float(elapsed_start),
+            dt_minutes=float(dt_minutes),
+            fuel_consumption_rate_kg_m2_per_min=(
+                float(fuel_consumption_rate_kg_m2_per_min)
+                if fuel_consumption_rate_kg_m2_per_min is not None
+                else None
+            ),
+            req_effort_map=req_effort_items,
+            burnout_map=tuple(burnout_items),
+            pre_dispatch_events=tuple(new_events),
         )
+
+    def execute_post_prepare_pre_spread(
+        self,
+        sim_state: SimulationState,
+        prepared: PreparedPreDispatch,
+        *,
+        forced_dispatch_plan: DispatchPlan | None = None,
+        include_prepared_events: bool = True,
+    ) -> PreSpreadAgentOutcome:
+        """Execute Stage-1 dispatch through Stage-4 suppression after bookkeeping."""
+        if not self.suppression_effort.flags.writeable:
+            raise RuntimeError(
+                "Cannot advance a frozen MultiAgentController snapshot; call clone() first."
+            )
+        step = prepared.step
+        elapsed_start = prepared.elapsed_start
+        dt_minutes = prepared.dt_minutes
+        elapsed_end = elapsed_start + dt_minutes
+        new_events: list[AgentEvent] = (
+            list(prepared.pre_dispatch_events) if include_prepared_events else []
+        )
+        suppressed_mask = np.zeros(sim_state.shape, dtype=bool)
+        completion_times: dict[tuple[int, int], float] = {}
+        req_effort_map = prepared.req_effort_dict()
+        burnout_map = prepared.burnout_dict()
+
+        # Stage 1: Dispatch at t_k (forced plan overrides policy exactly for this step).
+        if forced_dispatch_plan is not None:
+            self._validate_forced_dispatch_plan(
+                forced_dispatch_plan, sim_state, required_effort_fn=req_effort_map
+            )
+            plan = forced_dispatch_plan
+        else:
+            plan = self.dispatch_policy.plan_dispatch(
+                self.states,
+                sim_state,
+                self.dataset,
+                step=step,
+                elapsed_minutes=elapsed_start,
+                traversability_policy=self.config.traversability,
+                required_effort_fn=req_effort_map,
+            )
         for rej in plan.rejections:
             new_events.append(
                 self._emit(
@@ -725,6 +1056,31 @@ class MultiAgentController:
             suppression_completion_minutes=completion_times,
             suppression_effort_grid=self.suppression_effort.copy(),
             new_agent_events=tuple(new_events),
+        )
+
+    def step_pre_spread(
+        self,
+        sim_state: SimulationState,
+        *,
+        step: int,
+        elapsed_start: float,
+        dt_minutes: float,
+        fuel_consumption_rate_kg_m2_per_min: float | None = None,
+        forced_dispatch_plan: DispatchPlan | None = None,
+    ) -> PreSpreadAgentOutcome:
+        """Execute Stages 1-4: bookkeeping, dispatch, movement, suppression, and event times."""
+        prepared = self.prepare_pre_dispatch(
+            sim_state,
+            step=step,
+            elapsed_start=elapsed_start,
+            dt_minutes=dt_minutes,
+            fuel_consumption_rate_kg_m2_per_min=fuel_consumption_rate_kg_m2_per_min,
+        )
+        return self.execute_post_prepare_pre_spread(
+            sim_state,
+            prepared,
+            forced_dispatch_plan=forced_dispatch_plan,
+            include_prepared_events=True,
         )
 
     def step_post_spread(

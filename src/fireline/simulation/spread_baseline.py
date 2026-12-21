@@ -45,6 +45,10 @@ class StochasticNeighborBaselineSpread:
     model_name: str = "stochastic_8_neighbor_baseline"
     model_kind: str = "SOFTWARE_BASELINE_NOT_VALIDATED_PHYSICS"
 
+    _CONFIG_ATTRS: frozenset[str] = frozenset({"spread_probability_per_step"})
+    _STATIC_CACHE_ATTRS: frozenset[str] = frozenset()
+    _DYNAMIC_MUTABLE_ATTRS: frozenset[str] = frozenset()
+
     def __init__(self, spread_probability_per_step: float = 0.25) -> None:
         if (
             not math.isfinite(spread_probability_per_step)
@@ -55,6 +59,16 @@ class StochasticNeighborBaselineSpread:
                 f"got {spread_probability_per_step}"
             )
         self.spread_probability_per_step = float(spread_probability_per_step)
+
+    def clone_runtime(
+        self,
+        *,
+        retain_history: bool = True,
+        freeze_dynamic: bool = False,
+    ) -> StochasticNeighborBaselineSpread:
+        """Return an independent clone (stateless baseline has zero mutable buffers)."""
+        del retain_history, freeze_dynamic
+        return StochasticNeighborBaselineSpread(self.spread_probability_per_step)
 
     def propose_spread(
         self,

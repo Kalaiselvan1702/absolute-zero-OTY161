@@ -14,6 +14,7 @@ from fireline.agents.contracts import (
 from fireline.agents.controller import (
     AgentSystemConfig,
     MultiAgentController,
+    PreparedPreDispatch,
     PreSpreadAgentOutcome,
 )
 from fireline.agents.dispatch import (
@@ -23,6 +24,7 @@ from fireline.agents.dispatch import (
     DispatchObjective,
     DispatchPlan,
     DispatchPolicy,
+    HoldIdleDispatchPolicy,
     NearestFeasibleDispatchPolicy,
 )
 from fireline.agents.events import (
@@ -92,6 +94,7 @@ __all__ = [
     "DispatchObjective",
     "DispatchPlan",
     "DispatchPolicy",
+    "HoldIdleDispatchPolicy",
     "InvalidAgentTransitionError",
     "LEGAL_AGENT_TRANSITIONS",
     "MovementConstraints",
@@ -100,6 +103,7 @@ __all__ = [
     "NearestFeasibleDispatchPolicy",
     "PlannedRoute",
     "PreSpreadAgentOutcome",
+    "PreparedPreDispatch",
     "ResourceConsumptionRecord",
     "SuppressionApplicationOutcome",
     "SuppressionConfig",

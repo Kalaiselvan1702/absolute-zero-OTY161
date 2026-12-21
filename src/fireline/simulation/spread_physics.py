@@ -581,6 +581,47 @@ class PhysicsInformedSpreadModel:
     model_kind: str = "REDUCED_ORDER_PHYSICS_INFORMED_UNCALIBRATED"
     formulation_name: str = SOLVER_FORMULATION_NAME
 
+    # Exhaustive attribute partition verified by runtime-completeness tests.
+    _CONFIG_ATTRS: frozenset[str] = frozenset(
+        {
+            "params",
+            "input_mode",
+            "estimated_profile",
+            "fuel_moisture_multiplier",
+        }
+    )
+    _STATIC_CACHE_ATTRS: frozenset[str] = frozenset(
+        {
+            "_initialized",
+            "_capability_report",
+            "_geom",
+            "_elev",
+            "_elev_valid",
+            "_dir_slope_factor",
+            "_link_valid_static",
+            "_moisture_factor",
+            "_class_mult",
+            "_dataset_has_fuel_layer",
+            "_profile_fuel_arr",
+        }
+    )
+    _DYNAMIC_MUTABLE_ATTRS: frozenset[str] = frozenset(
+        {
+            "_arrival_time",
+            "_parent_row",
+            "_parent_col",
+            "_arrival_dir",
+            "_edge_progress",
+            "_prev_burning_mask",
+            "_last_ros_grid",
+            "_wind_history",
+            "_effective_moisture_multiplier",
+            "_max_ros_observed",
+            "_mean_ros_active_sum",
+            "_ros_step_samples",
+        }
+    )
+
     def __init__(
         self,
         params: PhysicsSpreadParameters | None = None,
@@ -655,12 +696,18 @@ class PhysicsInformedSpreadModel:
         self._geom = compute_neighbor_geometry(grid)
 
         assert dataset.elevation_m is not None and dataset.burnable_mask is not None
-        elev = dataset.elevation_m.data.astype(np.float64, copy=False)
-        elev_valid = (
+        # Defensively copy elevation buffers so static read-only views never mutate
+        # the caller's FirelineDataset arrays and cannot be modified across clones.
+        elev = np.array(dataset.elevation_m.data, dtype=np.float64, copy=True)
+        elev.setflags(write=False)
+        elev_valid = np.array(
             dataset.elevation_m.valid_mask
             if dataset.elevation_m.valid_mask is not None
-            else np.isfinite(elev)
+            else np.isfinite(elev),
+            dtype=bool,
+            copy=True,
         )
+        elev_valid.setflags(write=False)
         self._elev = elev
         self._elev_valid = elev_valid
 
@@ -669,15 +716,23 @@ class PhysicsInformedSpreadModel:
         )
         moist_valid = np.isfinite(moist_arr)
         f_moist = np.where(moist_valid, compute_moisture_factor(moist_arr, self.params), 0.0)
+        f_moist.setflags(write=False)
         self._moisture_factor = f_moist
-        self._class_mult = _resolve_class_multipliers(dataset, self.params)
+        class_mult = np.array(_resolve_class_multipliers(dataset, self.params), dtype=np.float64, copy=True)
+        class_mult.setflags(write=False)
+        self._class_mult = class_mult
 
         self._dataset_has_fuel_layer = dataset.fuel_load_kg_m2 is not None
-        self._profile_fuel_arr = (
-            _resolve_fuel_load_for_spread(dataset, self.estimated_profile, fuel_remaining=None)
-            if not self._dataset_has_fuel_layer
-            else None
-        )
+        if not self._dataset_has_fuel_layer:
+            prof_fuel = np.array(
+                _resolve_fuel_load_for_spread(dataset, self.estimated_profile, fuel_remaining=None),
+                dtype=np.float64,
+                copy=True,
+            )
+            prof_fuel.setflags(write=False)
+            self._profile_fuel_arr = prof_fuel
+        else:
+            self._profile_fuel_arr = None
 
         # Precompute static directional slope factor and static validity across all 8 links.
         dir_slope_factor = np.zeros((8, rows, cols), dtype=np.float64)
@@ -708,6 +763,8 @@ class PhysicsInformedSpreadModel:
             )
             link_valid_static[g.index, r_src_s:r_src_e, c_src_s:c_src_e] = valid_pair
 
+        dir_slope_factor.setflags(write=False)
+        link_valid_static.setflags(write=False)
         self._dir_slope_factor = dir_slope_factor
         self._link_valid_static = link_valid_static
 
@@ -906,6 +963,16 @@ class PhysicsInformedSpreadModel:
         assert self._prev_burning_mask is not None
 
         rows, cols = current_state.shape
+        if self._arrival_time.shape != (rows, cols):
+            raise ValueError(
+                f"PhysicsInformedSpreadModel initialized for shape {self._arrival_time.shape}, "
+                f"cannot advance state with shape {(rows, cols)}."
+            )
+        if not self._arrival_time.flags.writeable or not self._edge_progress.flags.writeable:
+            raise RuntimeError(
+                "Cannot advance a frozen PhysicsInformedSpreadModel snapshot; "
+                "call clone_runtime() first."
+            )
         dt_min = float(environment.grid.step_minutes)
         t_start = float(environment.elapsed_minutes)
         t_end = t_start + dt_min
@@ -1248,6 +1315,126 @@ class PhysicsInformedSpreadModel:
             },
             ignition_times_minutes=step_ignition_times,
         )
+
+    def clone_runtime(
+        self,
+        *,
+        retain_history: bool = True,
+        freeze_dynamic: bool = False,
+    ) -> PhysicsInformedSpreadModel:
+        """Return an isolated clone sharing only read-only static spatial caches.
+
+        Every dynamic mutable buffer (all 12 attributes including ``_last_ros_grid``)
+        is copied independently. When ``freeze_dynamic=True``, copied dynamic arrays
+        and nested Python containers (``_wind_history``, parameter dicts, and
+        capability report dicts) are marked read-only so checkpointed snapshots
+        cannot be mutated in place; when ``freeze_dynamic=False``, all dynamic
+        buffers and containers are returned as fresh mutable copies.
+        """
+        from dataclasses import replace as _dc_replace
+
+        from fireline.simulation.checkpoint import freeze_nested, thaw_nested
+
+        clone = object.__new__(PhysicsInformedSpreadModel)
+
+        # Immutable configuration references (nested dicts frozen on snapshot, thawed on clone).
+        params_copy = _dc_replace(
+            self.params,
+            landcover_class_multipliers=thaw_nested(dict(self.params.landcover_class_multipliers)),
+        )
+        if freeze_dynamic:
+            object.__setattr__(
+                params_copy,
+                "landcover_class_multipliers",
+                freeze_nested(self.params.landcover_class_multipliers),
+            )
+        clone.params = params_copy
+        clone.input_mode = self.input_mode
+
+        if self.estimated_profile is not None:
+            prof_copy = _dc_replace(
+                self.estimated_profile,
+                landcover_fuel_load_kg_m2=thaw_nested(
+                    dict(self.estimated_profile.landcover_fuel_load_kg_m2)
+                ),
+            )
+            if freeze_dynamic:
+                object.__setattr__(
+                    prof_copy,
+                    "landcover_fuel_load_kg_m2",
+                    freeze_nested(self.estimated_profile.landcover_fuel_load_kg_m2),
+                )
+            clone.estimated_profile = prof_copy
+        else:
+            clone.estimated_profile = None
+        clone.fuel_moisture_multiplier = float(self.fuel_moisture_multiplier)
+
+        # Static spatial caches: verify read-only before sharing across branches.
+        clone._initialized = bool(self._initialized)
+        if self._capability_report is not None:
+            cap = self._capability_report
+            conv = freeze_nested if freeze_dynamic else thaw_nested
+            clone._capability_report = _dc_replace(
+                cap,
+                measured_inputs=conv(dict(cap.measured_inputs)),
+                derived_inputs=conv(dict(cap.derived_inputs)),
+                estimated_or_synthetic_inputs=conv(dict(cap.estimated_or_synthetic_inputs)),
+                applied_estimated_profile=(
+                    conv(dict(cap.applied_estimated_profile))
+                    if cap.applied_estimated_profile is not None
+                    else None
+                ),
+                applied_scenario_overrides=conv(dict(cap.applied_scenario_overrides)),
+                wind_height_metadata=conv(dict(cap.wind_height_metadata)),
+            )
+        else:
+            clone._capability_report = None
+        clone._geom = self._geom
+        clone._dataset_has_fuel_layer = bool(self._dataset_has_fuel_layer)
+        for attr in (
+            "_elev",
+            "_elev_valid",
+            "_dir_slope_factor",
+            "_link_valid_static",
+            "_moisture_factor",
+            "_class_mult",
+            "_profile_fuel_arr",
+        ):
+            arr = getattr(self, attr)
+            if arr is not None and arr.flags.writeable:
+                ro = np.array(arr, copy=True)
+                ro.setflags(write=False)
+                setattr(clone, attr, ro)
+            else:
+                setattr(clone, attr, arr)
+
+        def _dup_dyn(arr: np.ndarray | None) -> np.ndarray | None:
+            if arr is None:
+                return None
+            out = np.array(arr, copy=True)
+            if freeze_dynamic:
+                out.setflags(write=False)
+            return out
+
+        # All 12 dynamic mutable runtime attributes.
+        clone._arrival_time = _dup_dyn(self._arrival_time)
+        clone._parent_row = _dup_dyn(self._parent_row)
+        clone._parent_col = _dup_dyn(self._parent_col)
+        clone._arrival_dir = _dup_dyn(self._arrival_dir)
+        clone._edge_progress = _dup_dyn(self._edge_progress)
+        clone._prev_burning_mask = _dup_dyn(self._prev_burning_mask)
+        clone._last_ros_grid = _dup_dyn(self._last_ros_grid)
+        if not retain_history:
+            clone._wind_history = () if freeze_dynamic else []
+        elif freeze_dynamic:
+            clone._wind_history = tuple(freeze_nested(dict(entry)) for entry in self._wind_history)  # type: ignore[assignment]
+        else:
+            clone._wind_history = [thaw_nested(dict(entry)) for entry in self._wind_history]
+        clone._effective_moisture_multiplier = float(self._effective_moisture_multiplier)
+        clone._max_ros_observed = float(self._max_ros_observed)
+        clone._mean_ros_active_sum = float(self._mean_ros_active_sum)
+        clone._ros_step_samples = int(self._ros_step_samples)
+        return clone
 
     def has_active_fronts(self, state: SimulationState) -> bool:
         """Return True if any fire cells or persisting post-burnout fronts can propagate."""

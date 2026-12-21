@@ -96,3 +96,15 @@ class SpreadModel(Protocol):
         environment: SpreadEnvironment,
         rng: np.random.Generator,
     ) -> SpreadProposal: ...
+
+
+@runtime_checkable
+class CloneableSpreadModel(SpreadModel, Protocol):
+    """SpreadModel supporting isolated deep runtime cloning for checkpoints/rollouts."""
+
+    def clone_runtime(
+        self,
+        *,
+        retain_history: bool = True,
+        freeze_dynamic: bool = False,
+    ) -> SpreadModel: ...
