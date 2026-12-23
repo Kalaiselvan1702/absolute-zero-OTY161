@@ -1,0 +1,36 @@
+{
+  "checks": {
+    "initialLoad": true,
+    "twinPlaybackVisible": true,
+    "stepForward": {
+      "beforeStep": "14",
+      "afterStep": "15",
+      "ok": true
+    },
+    "planHasRecommendation": false,
+    "planAccordionToggles": true,
+    "planTechExpanded": true,
+    "chartsHasStrategyAndUtil": true,
+    "intelPlaybackHidden": true,
+    "intelSingleRowTabs": {
+      "count": 7,
+      "rows": 1
+    },
+    "intelBlindSwitchOk": true,
+    "dataPlaybackHidden": true,
+    "dataSixAccordions": 6,
+    "dataAccordionOpens": true,
+    "scenarioCount": 4,
+    "switchedToRealOoty": false,
+    "mobileCloseBtnVisible": {
+      "top": 177,
+      "bottom": 198,
+      "inViewport": true
+    },
+    "mobileOverflow": false,
+    "resetToZero": true,
+    "disconnectedFailClosed": true
+  },
+  "consoleErrors": [],
+  "failedRequests": []
+}

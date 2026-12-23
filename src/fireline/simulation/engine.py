@@ -343,6 +343,7 @@ def _execute_single_interval(
     model: SpreadModel,
     rng: np.random.Generator,
     step_indexed_crn: bool,
+    crn_seed: int | None = None,
     controller: Any | None,
     prepared_pre_dispatch: Any | None,
     forced_dispatch_plan: Any | None,
@@ -415,7 +416,11 @@ def _execute_single_interval(
         suppression_cutoff_minutes=suppression_cutoff_grid,
         fuel_consumption_rate_kg_m2_per_min=cfg.fuel_consumption_rate_kg_m2_per_min,
     )
-    step_rng = _derive_step_rng(cfg.seed, step_idx) if step_indexed_crn else rng
+    step_rng = (
+        _derive_step_rng(cfg.seed if crn_seed is None else crn_seed, step_idx)
+        if step_indexed_crn
+        else rng
+    )
     proposal = model.propose_spread(interval_start_state, env, step_rng)
     if proposal.proposed_ignitions.shape != interval_start_state.shape:
         raise ValueError(
@@ -1396,6 +1401,7 @@ def run_simulation_from_checkpoint(
     forced_first_step_plan: Any | None = None,
     assets: Any | None = None,
     step_indexed_crn: bool | None = None,
+    rollout_seed: int | None = None,
     external_suppression_cutoff_minutes: np.ndarray | None = None,
 ) -> RolloutOutcome:
     """Resume an isolated branch from a frozen checkpoint without mutating parent state.
@@ -1404,6 +1410,10 @@ def run_simulation_from_checkpoint(
     the checkpoint boundary so counterfactual rollouts cannot peek at unrevealed
     future events. Passing ``causal_only=False`` explicitly opts into non-causal
     hindsight execution watermarked ``ORACLE_HINDSIGHT_BOUND``.
+
+    Passing ``rollout_seed`` overrides ONLY the step-indexed CRN seed for this
+    rollout (requiring ``step_indexed_crn=True``) without mutating the checkpoint
+    RNG state, ``checkpoint.config.seed``, or legacy simulation IDs.
     """
     if not isinstance(checkpoint, SimulationCheckpoint):
         raise TypeError(
@@ -1432,6 +1442,19 @@ def run_simulation_from_checkpoint(
 
     cfg = checkpoint.config
     use_crn = checkpoint.step_indexed_crn if step_indexed_crn is None else bool(step_indexed_crn)
+    effective_rollout_seed: int | None = None
+    if rollout_seed is not None:
+        if isinstance(rollout_seed, (bool, np.bool_)):
+            raise TypeError(f"rollout_seed must be a non-negative int, not bool ({rollout_seed!r}).")
+        if not isinstance(rollout_seed, (int, np.integer)):
+            raise TypeError(f"rollout_seed must be a non-negative int, got {type(rollout_seed).__name__}.")
+        effective_rollout_seed = int(rollout_seed)
+        if effective_rollout_seed < 0:
+            raise ValueError(f"rollout_seed must be >= 0, got {effective_rollout_seed}.")
+        if not use_crn:
+            raise ValueError(
+                "rollout_seed requires step_indexed_crn=True (or checkpoint.step_indexed_crn=True)."
+            )
     effective_causal_mode = (
         CausalMode.CAUSAL_ONLY if causal_only else CausalMode.ORACLE_HINDSIGHT_BOUND
     )
@@ -1559,6 +1582,7 @@ def run_simulation_from_checkpoint(
                 model=model,
                 rng=rng,
                 step_indexed_crn=use_crn,
+                crn_seed=effective_rollout_seed,
                 controller=controller,
                 prepared_pre_dispatch=prep,
                 forced_dispatch_plan=forced_here,
@@ -1696,6 +1720,14 @@ def run_simulation_from_checkpoint(
             "causal_mode": effective_causal_mode.value,
             "boundary_kind": checkpoint.boundary.value,
             "crn_mode": crn_label,
+            **(
+                {
+                    "rollout_seed": str(effective_rollout_seed),
+                    "rollout_seed_override": "true",
+                }
+                if effective_rollout_seed is not None
+                else {"rollout_seed_override": "false"}
+            ),
         },
     )
 
@@ -1836,4 +1868,398 @@ def continue_simulation_from_checkpoint(
         completion_reason=completion_reason,
         agents_active=controller is not None,
         controller=controller,
+    )
+
+
+def prepare_stage1_checkpoint(
+    checkpoint: SimulationCheckpoint,
+    dataset: FirelineDataset,
+) -> SimulationCheckpoint:
+    """Advance a ``POST_STEP(k)`` checkpoint to ``STAGE1_PRE_DISPATCH(k)`` once.
+
+    For ``k > 0``, activates scheduled ignitions at ``step = k`` (updating
+    ``active_ignition_ids``, ``resolved_ignition_records``, and
+    ``ever_ignited_mask``) and executes ``controller.prepare_pre_dispatch()``
+    exactly once for interval ``[k*dt, (k+1)*dt)`` without mutating the parent
+    checkpoint.
+    """
+    if not isinstance(checkpoint, SimulationCheckpoint):
+        raise TypeError(
+            f"checkpoint must be SimulationCheckpoint, got {type(checkpoint).__name__}"
+        )
+    if checkpoint.boundary != CheckpointBoundary.POST_STEP:
+        raise ValueError(
+            "prepare_stage1_checkpoint requires a POST_STEP checkpoint "
+            f"(got {checkpoint.boundary.value})."
+        )
+    if checkpoint.completed:
+        raise ValueError(
+            "Cannot prepare STAGE1_PRE_DISPATCH from a completed checkpoint "
+            f"(step={checkpoint.next_step_index}, reason={checkpoint.completion_reason.value})."
+        )
+    cfg = checkpoint.config
+    if checkpoint.next_step_index >= checkpoint.original_horizon_steps:
+        raise ValueError(
+            f"next_step_index ({checkpoint.next_step_index}) >= "
+            f"original_horizon_steps ({checkpoint.original_horizon_steps})."
+        )
+    if checkpoint.controller_snapshot is None:
+        raise ValueError("STAGE1_PRE_DISPATCH checkpoint requires agents to be enabled.")
+    if checkpoint.current_state.shape != dataset.grid.shape:
+        raise ValueError(
+            f"Checkpoint shape {checkpoint.current_state.shape} != dataset grid {dataset.grid.shape}."
+        )
+
+    retain_history = bool(checkpoint.history_retained)
+    model = _clone_spread_model_for_checkpoint(
+        checkpoint.spread_model_snapshot,
+        retain_history=retain_history,
+        freeze_dynamic=False,
+    )
+    controller = checkpoint.controller_snapshot.clone(
+        retain_history=retain_history,
+        freeze_buffers=False,
+    )
+    rng = checkpoint.restore_rng()
+
+    ext_cut = (
+        np.array(checkpoint.external_suppression_cutoff_minutes, dtype=np.float64, copy=True)
+        if checkpoint.external_suppression_cutoff_minutes is not None
+        else None
+    )
+    by_step = checkpoint.pending_ignitions_dict()
+    active_ids = list(checkpoint.active_ignition_ids)
+    resolved_ignition_records = list(checkpoint.resolved_ignition_records)
+    ever_ignited_mask = np.array(checkpoint.ever_ignited_mask, dtype=bool, copy=True)
+    ignition_event_count = int(checkpoint.ignition_event_count)
+    events_log: list[SimulationEvent] = (
+        [thaw_event(ev) for ev in checkpoint.simulation_events] if retain_history else []
+    )
+    snapshots: list[SimulationSnapshot] = (
+        [thaw_snapshot(s) for s in checkpoint.snapshots] if retain_history else []
+    )
+
+    step_idx = checkpoint.next_step_index
+    elapsed_start = step_idx * cfg.step_minutes
+    current_state = checkpoint.current_state
+    if step_idx > 0:
+        prev_ign_accepted = sum(
+            1 for r in resolved_ignition_records if r.status == IgnitionStatus.ACCEPTED
+        )
+        current_state = _activate_scheduled_ignitions(
+            step_idx=step_idx,
+            elapsed_min=elapsed_start,
+            step_events=by_step.get(step_idx, []),
+            state=current_state,
+            dataset=dataset,
+            cfg=cfg,
+            model_name=model.model_name,
+            active_ids=active_ids,
+            resolved_ignition_records=resolved_ignition_records,
+            events_log=events_log,
+        )
+        now_ign_accepted = sum(
+            1 for r in resolved_ignition_records if r.status == IgnitionStatus.ACCEPTED
+        )
+        if now_ign_accepted > prev_ign_accepted:
+            ignition_event_count += now_ign_accepted - prev_ign_accepted
+            ever_ignited_mask |= current_state.cell_state == int(CellState.BURNING)
+
+    prepared_pre = controller.prepare_pre_dispatch(
+        current_state,
+        step=step_idx,
+        elapsed_start=float(elapsed_start),
+        dt_minutes=float(cfg.step_minutes),
+        fuel_consumption_rate_kg_m2_per_min=cfg.fuel_consumption_rate_kg_m2_per_min,
+    )
+
+    return _build_checkpoint(
+        boundary=CheckpointBoundary.STAGE1_PRE_DISPATCH,
+        dataset=dataset,
+        sim_id=checkpoint.simulation_id,
+        scenario_id=checkpoint.scenario_id,
+        sc_obj=checkpoint.scenario_spec,
+        cfg=cfg,
+        steps_executed=checkpoint.steps_executed,
+        next_step_index=step_idx,
+        initial_state=checkpoint.initial_state,
+        current_state=current_state,
+        fuel_provenance=checkpoint.fuel_provenance,
+        ever_ignited_mask=ever_ignited_mask,
+        ignition_event_count=ignition_event_count,
+        model=model,
+        controller=controller,
+        prepared_pre_dispatch=prepared_pre,
+        external_cutoff_grid=ext_cut,
+        rng=rng,
+        step_indexed_crn=checkpoint.step_indexed_crn,
+        active_ids=active_ids,
+        resolved_ignition_records=resolved_ignition_records,
+        by_step=by_step,
+        causal_mode=checkpoint.causal_mode,
+        events_log=events_log,
+        snapshots=snapshots,
+        completed=False,
+        completion_reason=checkpoint.completion_reason,
+        retain_history=retain_history,
+    )
+
+
+def advance_checkpoint_one_step(
+    checkpoint: SimulationCheckpoint,
+    dataset: FirelineDataset,
+    *,
+    forced_dispatch_plan: Any | None = None,
+    override_dispatch_policy: Any | None = None,
+    external_suppression_cutoff_minutes: np.ndarray | None = None,
+) -> SimulationCheckpoint:
+    """Advance an uncompleted checkpoint by exactly one interval ``k -> k + 1``.
+
+    Accepts either a ``STAGE1_PRE_DISPATCH(k)`` checkpoint (executing Stage-1
+    dispatch through Stage-7 without repeating ignition activation or
+    pre-dispatch cleanup) or a ``POST_STEP(k)`` checkpoint (running step-``k``
+    ignition activation and pre-dispatch preparation first when agents are
+    enabled), returning a new frozen ``POST_STEP(k + 1)`` checkpoint without
+    mutating the input checkpoint.
+    """
+    if not isinstance(checkpoint, SimulationCheckpoint):
+        raise TypeError(
+            f"checkpoint must be SimulationCheckpoint, got {type(checkpoint).__name__}"
+        )
+    if checkpoint.completed:
+        raise ValueError(
+            "Cannot advance a completed checkpoint "
+            f"(step={checkpoint.next_step_index}, reason={checkpoint.completion_reason.value})."
+        )
+    cfg = checkpoint.config
+    if checkpoint.next_step_index >= checkpoint.original_horizon_steps:
+        raise ValueError(
+            f"next_step_index ({checkpoint.next_step_index}) >= "
+            f"original_horizon_steps ({checkpoint.original_horizon_steps})."
+        )
+    if checkpoint.current_state.shape != dataset.grid.shape:
+        raise ValueError(
+            f"Checkpoint shape {checkpoint.current_state.shape} != dataset grid {dataset.grid.shape}."
+        )
+    if forced_dispatch_plan is not None and checkpoint.controller_snapshot is None:
+        raise ValueError("forced_dispatch_plan requires agents to be enabled.")
+
+    if checkpoint.boundary == CheckpointBoundary.POST_STEP and checkpoint.controller_snapshot is not None:
+        working = prepare_stage1_checkpoint(checkpoint, dataset)
+    else:
+        working = checkpoint
+
+    retain_history = bool(working.history_retained)
+    model = _clone_spread_model_for_checkpoint(
+        working.spread_model_snapshot,
+        retain_history=retain_history,
+        freeze_dynamic=False,
+    )
+    controller = (
+        working.controller_snapshot.clone(
+            retain_history=retain_history,
+            dispatch_policy=override_dispatch_policy,
+            freeze_buffers=False,
+        )
+        if working.controller_snapshot is not None
+        else None
+    )
+    rng = working.restore_rng()
+
+    ext_cut: np.ndarray | None = None
+    if external_suppression_cutoff_minutes is not None:
+        ext_cut = np.array(external_suppression_cutoff_minutes, dtype=np.float64, copy=True)
+        if ext_cut.shape != dataset.grid.shape:
+            raise ValueError(
+                f"external_suppression_cutoff_minutes shape {ext_cut.shape} != {dataset.grid.shape}."
+            )
+    elif working.external_suppression_cutoff_minutes is not None:
+        ext_cut = np.array(working.external_suppression_cutoff_minutes, dtype=np.float64, copy=True)
+
+    by_step = working.pending_ignitions_dict()
+    active_ids = list(working.active_ignition_ids)
+    resolved_ignition_records = list(working.resolved_ignition_records)
+    ever_ignited_mask = np.array(working.ever_ignited_mask, dtype=bool, copy=True)
+    ignition_event_count = int(working.ignition_event_count)
+
+    events_log: list[SimulationEvent] | None = (
+        [thaw_event(ev) for ev in working.simulation_events] if retain_history else None
+    )
+    snapshots: list[SimulationSnapshot] | None = (
+        [thaw_snapshot(s) for s in working.snapshots] if retain_history else None
+    )
+
+    step_idx = working.next_step_index
+    interval_start_state = working.current_state
+    if working.boundary == CheckpointBoundary.POST_STEP and step_idx > 0:
+        elapsed_start = step_idx * cfg.step_minutes
+        prev_ign_accepted = sum(
+            1 for r in resolved_ignition_records if r.status == IgnitionStatus.ACCEPTED
+        )
+        interval_start_state = _activate_scheduled_ignitions(
+            step_idx=step_idx,
+            elapsed_min=elapsed_start,
+            step_events=by_step.get(step_idx, []),
+            state=interval_start_state,
+            dataset=dataset,
+            cfg=cfg,
+            model_name=model.model_name,
+            active_ids=active_ids,
+            resolved_ignition_records=resolved_ignition_records,
+            events_log=(events_log if events_log is not None else []),
+        )
+        now_ign_accepted = sum(
+            1 for r in resolved_ignition_records if r.status == IgnitionStatus.ACCEPTED
+        )
+        if now_ign_accepted > prev_ign_accepted:
+            ignition_event_count += now_ign_accepted - prev_ign_accepted
+            ever_ignited_mask |= interval_start_state.cell_state == int(CellState.BURNING)
+
+    next_state, spread_new_cnt, terminated = _execute_single_interval(
+        step_idx=step_idx,
+        interval_start_state=interval_start_state,
+        dataset=dataset,
+        cfg=cfg,
+        model=model,
+        rng=rng,
+        step_indexed_crn=working.step_indexed_crn,
+        controller=controller,
+        prepared_pre_dispatch=working.prepared_pre_dispatch,
+        forced_dispatch_plan=forced_dispatch_plan,
+        include_prepared_events=False,
+        external_cutoff_grid=ext_cut,
+        active_ids=active_ids,
+        ever_ignited_mask=ever_ignited_mask,
+        events_log=events_log,
+        snapshots=snapshots,
+        sim_id=working.simulation_id,
+        by_step=by_step,
+    )
+    ignition_event_count += spread_new_cnt
+    steps_executed = working.steps_executed + 1
+
+    completed = False
+    completion_reason = CompletionReason.HORIZON_REACHED
+    if terminated is not None:
+        completion_reason = terminated
+        completed = True
+    elif next_state.step == cfg.horizon_steps:
+        completed = True
+        if events_log is not None:
+            events_log.append(
+                SimulationEvent(
+                    event_type=SimulationEventType.SIMULATION_COMPLETED,
+                    step=next_state.step,
+                    elapsed_minutes=next_state.elapsed_minutes,
+                    metadata={"reason": completion_reason.value},
+                )
+            )
+
+    return _build_checkpoint(
+        boundary=CheckpointBoundary.POST_STEP,
+        dataset=dataset,
+        sim_id=working.simulation_id,
+        scenario_id=working.scenario_id,
+        sc_obj=working.scenario_spec,
+        cfg=cfg,
+        steps_executed=steps_executed,
+        next_step_index=next_state.step,
+        initial_state=working.initial_state,
+        current_state=next_state,
+        fuel_provenance=working.fuel_provenance,
+        ever_ignited_mask=ever_ignited_mask,
+        ignition_event_count=ignition_event_count,
+        model=model,
+        controller=controller,
+        prepared_pre_dispatch=None,
+        external_cutoff_grid=ext_cut,
+        rng=rng,
+        step_indexed_crn=working.step_indexed_crn,
+        active_ids=active_ids,
+        resolved_ignition_records=resolved_ignition_records,
+        by_step=by_step,
+        causal_mode=working.causal_mode,
+        events_log=(events_log if events_log is not None else ()),
+        snapshots=(snapshots if snapshots is not None else ()),
+        completed=completed,
+        completion_reason=completion_reason,
+        retain_history=retain_history,
+    )
+
+
+def project_causal_decision_checkpoint(
+    checkpoint: SimulationCheckpoint,
+) -> SimulationCheckpoint:
+    """Return an isolated ``CAUSAL_ONLY`` decision view of a ``STAGE1_PRE_DISPATCH`` checkpoint.
+
+    Strips ``pending_ignitions_by_step``, ``scenario_spec``, and event/snapshot
+    history so downstream candidate generation and counterfactual evaluation
+    cannot observe unrevealed future ignitions or historical rollout prefixes,
+    while preserving full current physical, agent, and pre-dispatch state.
+    """
+    if not isinstance(checkpoint, SimulationCheckpoint):
+        raise TypeError(
+            f"checkpoint must be SimulationCheckpoint, got {type(checkpoint).__name__}"
+        )
+    if checkpoint.boundary != CheckpointBoundary.STAGE1_PRE_DISPATCH:
+        raise ValueError(
+            "project_causal_decision_checkpoint requires a STAGE1_PRE_DISPATCH checkpoint "
+            f"(got {checkpoint.boundary.value})."
+        )
+    if checkpoint.completed:
+        raise ValueError("Cannot project a completed checkpoint for decision optimization.")
+
+    model_snap = _clone_spread_model_for_checkpoint(
+        checkpoint.spread_model_snapshot,
+        retain_history=False,
+        freeze_dynamic=True,
+    )
+    ctrl_snap = (
+        checkpoint.controller_snapshot.clone(
+            retain_history=False,
+            freeze_buffers=True,
+        )
+        if checkpoint.controller_snapshot is not None
+        else None
+    )
+    return SimulationCheckpoint(
+        boundary=CheckpointBoundary.STAGE1_PRE_DISPATCH,
+        simulation_id=checkpoint.simulation_id,
+        dataset_name=checkpoint.dataset_name,
+        scenario_id=checkpoint.scenario_id,
+        scenario_spec=None,
+        scenario_overrides=dict(checkpoint.scenario_overrides),
+        config=checkpoint.config,
+        original_horizon_steps=checkpoint.original_horizon_steps,
+        steps_executed=checkpoint.steps_executed,
+        next_step_index=checkpoint.next_step_index,
+        initial_state=checkpoint.initial_state,
+        current_state=checkpoint.current_state,
+        fuel_provenance=checkpoint.fuel_provenance,
+        ever_ignited_mask=checkpoint.ever_ignited_mask,
+        ignition_event_count=checkpoint.ignition_event_count,
+        spread_model_snapshot=model_snap,
+        controller_snapshot=ctrl_snap,
+        prepared_pre_dispatch=checkpoint.prepared_pre_dispatch,
+        external_suppression_cutoff_minutes=checkpoint.external_suppression_cutoff_minutes,
+        rng_bit_generator_type=checkpoint.rng_bit_generator_type,
+        rng_state=dict(checkpoint.rng_state),
+        seed=checkpoint.seed,
+        step_indexed_crn=checkpoint.step_indexed_crn,
+        active_ignition_ids=checkpoint.active_ignition_ids,
+        resolved_ignition_records=checkpoint.resolved_ignition_records,
+        pending_ignitions_by_step=(),
+        causal_mode=CausalMode.CAUSAL_ONLY,
+        simulation_events=(),
+        agent_events=(),
+        snapshots=(),
+        completed=False,
+        completion_reason=checkpoint.completion_reason,
+        history_retained=False,
+        total_capacity_consumed_units=checkpoint.total_capacity_consumed_units,
+        targets_suppressed_count=checkpoint.targets_suppressed_count,
+        initial_fuel_mass_kg=checkpoint.initial_fuel_mass_kg,
+        current_consumed_mass_kg=checkpoint.current_consumed_mass_kg,
+        current_remaining_mass_kg=checkpoint.current_remaining_mass_kg,
+        checkpoint_digest="",
     )

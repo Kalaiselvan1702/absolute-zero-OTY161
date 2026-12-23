@@ -1,0 +1,3764 @@
+{
+  "benchmark_suite_version": "phase_7_2_4_v1",
+  "profile": "standard",
+  "measurement_methodology": {
+    "warmup_runs": 1,
+    "measured_runs": 3,
+    "timer": "time.perf_counter",
+    "timing_interpretation": "Descriptive wall-clock milliseconds only; no machine-specific pass/fail latency thresholds."
+  },
+  "environment": {
+    "timestamp_utc": "2026-12-22T16:34:54.592940+00:00",
+    "python_version": "3.13.12 (tags/v3.13.12:1cbe481, Feb  3 2026, 18:22:25) [MSC v.1944 64 bit (AMD64)]",
+    "python_implementation": "CPython",
+    "platform": "Windows-11-10.0.26200-SP0",
+    "system": "Windows",
+    "release": "11",
+    "machine": "AMD64",
+    "processor": "Intel64 Family 6 Model 141 Stepping 1, GenuineIntel",
+    "cpu_count": 12,
+    "dependencies": {
+      "fireline": "0.1.0",
+      "numpy": "2.5.5",
+      "scipy": "1.18.1",
+      "pandas": "3.1.2",
+      "rasterio": "1.5.2",
+      "pyproj": "3.8.0",
+      "shapely": "2.2.0",
+      "pytest": "9.2.0"
+    },
+    "git": {
+      "head_commit": "573c82c8897db6e21446b1b67e90b4dcffb0b651",
+      "branch": "main",
+      "dirty_working_tree": true,
+      "dirty_entry_count": 11
+    }
+  },
+  "scenario_catalog": [
+    {
+      "scenario_key": "dev64_s01_single_ignition",
+      "title": "Dev 64x64 S01 Single Ignition (Deterministic Physics)",
+      "description": "Bundled synthetic 64x64 development dataset under S01_SINGLE_IGNITION at step 0 with PhysicsInformedSpreadModel and water-corridor partition (West U01/U03, East U02/U04).",
+      "provenance_note": "SYNTHETIC development dataset (data/fireline_dev_64x64.npz); NOT real Ooty data.",
+      "grid_shape": [
+        64,
+        64
+      ],
+      "spread_model_kind": "PhysicsInformedSpreadModel",
+      "rollout_horizon_steps": 6,
+      "has_assets": false,
+      "expected_properties": {
+        "burning_targets": 1,
+        "water_partitioned": true
+      }
+    },
+    {
+      "scenario_key": "dev64_s04_multi_ignition_det",
+      "title": "Dev 64x64 S04 Multi-Ignition Step 6 (Deterministic Physics + Synthetic Assets)",
+      "description": "Bundled synthetic 64x64 dev dataset under S04_MULTI_IGNITION_CORRECTED_DEMO captured at step 6 (5+ burning targets across water corridor) with synthetic AssetDataset exercising Tier 1.",
+      "provenance_note": "SYNTHETIC development dataset + SYNTHETIC AssetDataset; NOT real Ooty data.",
+      "grid_shape": [
+        64,
+        64
+      ],
+      "spread_model_kind": "PhysicsInformedSpreadModel",
+      "rollout_horizon_steps": 6,
+      "has_assets": true,
+      "expected_properties": {
+        "multi_ignition": true,
+        "asset_tier_enabled": true,
+        "pre_checkpoint_exposed_assets": 0
+      }
+    },
+    {
+      "scenario_key": "dev64_s04_multi_ignition_stoch",
+      "title": "Dev 64x64 S04 Multi-Ignition Step 6 (StochasticNeighborBaselineSpread + Step-Indexed CRN)",
+      "description": "Bundled synthetic 64x64 dev dataset under S04_MULTI_IGNITION_CORRECTED_DEMO at step 6 using StochasticNeighborBaselineSpread(p=0.25) with verified step_indexed_crn=True.",
+      "provenance_note": "SYNTHETIC development dataset + baseline stochastic spread; NOT calibrated physics.",
+      "grid_shape": [
+        64,
+        64
+      ],
+      "spread_model_kind": "StochasticNeighborBaselineSpread",
+      "rollout_horizon_steps": 6,
+      "has_assets": false,
+      "expected_properties": {
+        "step_indexed_crn": true,
+        "multi_ignition": true
+      }
+    },
+    {
+      "scenario_key": "stress64_8u_40t_disconnected",
+      "title": "Stress 64x64 8 Units / 40 Burning Targets (4-Quadrant Water Walls + Isolated Island U8)",
+      "description": "Established Phase 7.2.2 stress fixture: 64x64 grid partitioned by cross water walls into 4 disconnected quadrants plus isolated island unit U8 and 40 active burning targets.",
+      "provenance_note": "SYNTHETIC Phase 7.2.2 stress fixture; NOT real wildfire data.",
+      "grid_shape": [
+        64,
+        64
+      ],
+      "spread_model_kind": "PhysicsInformedSpreadModel",
+      "rollout_horizon_steps": 4,
+      "has_assets": false,
+      "expected_properties": {
+        "burning_targets": 40,
+        "isolated_unit": "U8"
+      }
+    },
+    {
+      "scenario_key": "coop_2u_burnout_threshold",
+      "title": "Cooperative 2-Unit Suppression Before Burnout (10x10 Synthetic)",
+      "description": "Established Phase 7.2.2 cooperative fixture: single unit supplies ~11.8 effort < 18.0 before 12-min burnout; 2-unit coalition reaches >= 18.0 and suppresses target.",
+      "provenance_note": "SYNTHETIC Phase 7.2.2 cooperative suppression fixture.",
+      "grid_shape": [
+        10,
+        10
+      ],
+      "spread_model_kind": "PhysicsInformedSpreadModel",
+      "rollout_horizon_steps": 6,
+      "has_assets": false,
+      "expected_properties": {
+        "requires_cooperative_suppression": true
+      }
+    },
+    {
+      "scenario_key": "water_barrier_no_feasible_target",
+      "title": "Water Barrier Disconnected / No Feasible Target (10x10 Synthetic)",
+      "description": "Established Phase 7.2.2/7.2.3.1 disconnected fixture: full row-5 water wall isolates unit U1 from burning target (8, 5); yields TRIVIAL_EMPTY_ONLY and merged anchors.",
+      "provenance_note": "SYNTHETIC disconnected water-barrier fixture.",
+      "grid_shape": [
+        10,
+        10
+      ],
+      "spread_model_kind": "PhysicsInformedSpreadModel",
+      "rollout_horizon_steps": 4,
+      "has_assets": false,
+      "expected_properties": {
+        "reachable_pairs": 0,
+        "anchors_merged": true
+      }
+    },
+    {
+      "scenario_key": "zero_fire_no_ignitions",
+      "title": "Dev 64x64 Zero-Fire / No Ignitions (early_stop=False)",
+      "description": "Bundled synthetic 64x64 dev dataset with ignitions=() and early_stop=False: yields 0 burning targets, TRIVIAL_EMPTY_ONLY candidate generation, NOT_DETERMINABLE containment in evaluation, and fail-closed IncompleteBatchRankingError in ranking.",
+      "provenance_note": "SYNTHETIC development dataset with zero ignitions.",
+      "grid_shape": [
+        64,
+        64
+      ],
+      "spread_model_kind": "PhysicsInformedSpreadModel",
+      "rollout_horizon_steps": 4,
+      "has_assets": false,
+      "expected_properties": {
+        "total_burning_targets": 0,
+        "early_stop": false
+      }
+    }
+  ],
+  "candidate_generation": [
+    {
+      "benchmark_id": "cgen_dev64_s01",
+      "scenario_key": "dev64_s01_single_ignition",
+      "title": "Dev 64x64 S01 Single Ignition (Deterministic Physics)",
+      "grid_shape": [
+        64,
+        64
+      ],
+      "spread_model_kind": "PhysicsInformedSpreadModel",
+      "provenance_note": "SYNTHETIC development dataset (data/fireline_dev_64x64.npz); NOT real Ooty data.",
+      "config": {
+        "max_targets": 8,
+        "max_candidates": 12,
+        "beam_width": 6,
+        "exact_enum_cap": 256,
+        "max_engagement_cells_per_pair": 2,
+        "max_coalitions_per_target": 4,
+        "max_variants_per_tactical_assignment": 2
+      },
+      "total_burning_targets": 1,
+      "effective_target_count": 1,
+      "target_pruning_applied": false,
+      "eligible_unit_ids": [
+        "U01",
+        "U02",
+        "U03",
+        "U04"
+      ],
+      "ineligible_unit_reasons": {},
+      "reachable_unit_target_pairs": 2,
+      "cartesian_action_space_size": 9,
+      "search_mode": "EXACT_ENUMERATION",
+      "search_result_label": "EXACT_ENUMERATION_ON_SELECTED_TARGETS",
+      "truncated": true,
+      "candidates_count": 7,
+      "effective_max_candidates": 12,
+      "distinct_tactical_signatures": 4,
+      "distinct_full_plan_signatures": 7,
+      "mandatory_anchor_ids": {
+        "no_new_dispatch": "cand_2e38e77b22c314a4",
+        "nearest_feasible": "cand_6f24f80e14e850db"
+      },
+      "anchors_merged": false,
+      "category_counts": {
+        "ALTERNATIVE_ENGAGEMENT_CELL": 3,
+        "ANCHOR_NEAREST_FEASIBLE": 1,
+        "ANCHOR_NO_NEW_DISPATCH": 1,
+        "GREEDY_PRIORITY_VARIANT": 1,
+        "RESERVE_HOLD_IDLE_VARIANT": 1
+      },
+      "deduplicated_plans_count": 11,
+      "rejected_plans_count": 0,
+      "asset_provenance_kind": "UNAVAILABLE",
+      "internal_generation_runtime_ms": 165.3791,
+      "timing": {
+        "warmup_runs": 1,
+        "sample_count": 3,
+        "min_ms": 163.3261,
+        "median_ms": 165.4946,
+        "max_ms": 202.1021,
+        "mean_ms": 176.9743,
+        "samples_ms": [
+          202.1021,
+          163.3261,
+          165.4946
+        ]
+      }
+    },
+    {
+      "benchmark_id": "cgen_dev64_s04_det_small_targets",
+      "scenario_key": "dev64_s04_multi_ignition_det",
+      "title": "Dev 64x64 S04 Multi-Ignition Step 6 (Deterministic Physics + Synthetic Assets)",
+      "grid_shape": [
+        64,
+        64
+      ],
+      "spread_model_kind": "PhysicsInformedSpreadModel",
+      "provenance_note": "SYNTHETIC development dataset + SYNTHETIC AssetDataset; NOT real Ooty data.",
+      "config": {
+        "max_targets": 2,
+        "max_candidates": 12,
+        "beam_width": 6,
+        "exact_enum_cap": 256,
+        "max_engagement_cells_per_pair": 2,
+        "max_coalitions_per_target": 4,
+        "max_variants_per_tactical_assignment": 2
+      },
+      "total_burning_targets": 5,
+      "effective_target_count": 2,
+      "target_pruning_applied": true,
+      "eligible_unit_ids": [
+        "U01",
+        "U02",
+        "U03",
+        "U04"
+      ],
+      "ineligible_unit_reasons": {},
+      "reachable_unit_target_pairs": 4,
+      "cartesian_action_space_size": 25,
+      "search_mode": "EXACT_ENUMERATION",
+      "search_result_label": "EXACT_ENUMERATION_ON_SELECTED_TARGETS",
+      "truncated": true,
+      "candidates_count": 12,
+      "effective_max_candidates": 12,
+      "distinct_tactical_signatures": 9,
+      "distinct_full_plan_signatures": 12,
+      "mandatory_anchor_ids": {
+        "no_new_dispatch": "cand_2e38e77b22c314a4",
+        "nearest_feasible": "cand_8a3958009a4c4d7c"
+      },
+      "anchors_merged": false,
+      "category_counts": {
+        "ALTERNATIVE_ENGAGEMENT_CELL": 3,
+        "ANCHOR_NEAREST_FEASIBLE": 1,
+        "ANCHOR_NO_NEW_DISPATCH": 1,
+        "COOPERATIVE_COALITION": 1,
+        "GREEDY_PRIORITY_VARIANT": 1,
+        "RESERVE_HOLD_IDLE_VARIANT": 5
+      },
+      "deduplicated_plans_count": 12,
+      "rejected_plans_count": 0,
+      "asset_provenance_kind": "SYNTHETIC",
+      "internal_generation_runtime_ms": 245.6411,
+      "timing": {
+        "warmup_runs": 1,
+        "sample_count": 3,
+        "min_ms": 245.8003,
+        "median_ms": 251.3573,
+        "max_ms": 259.1932,
+        "mean_ms": 252.1169,
+        "samples_ms": [
+          259.1932,
+          251.3573,
+          245.8003
+        ]
+      }
+    },
+    {
+      "benchmark_id": "cgen_dev64_s04_det_full_targets",
+      "scenario_key": "dev64_s04_multi_ignition_det",
+      "title": "Dev 64x64 S04 Multi-Ignition Step 6 (Deterministic Physics + Synthetic Assets)",
+      "grid_shape": [
+        64,
+        64
+      ],
+      "spread_model_kind": "PhysicsInformedSpreadModel",
+      "provenance_note": "SYNTHETIC development dataset + SYNTHETIC AssetDataset; NOT real Ooty data.",
+      "config": {
+        "max_targets": 8,
+        "max_candidates": 12,
+        "beam_width": 6,
+        "exact_enum_cap": 256,
+        "max_engagement_cells_per_pair": 2,
+        "max_coalitions_per_target": 4,
+        "max_variants_per_tactical_assignment": 2
+      },
+      "total_burning_targets": 5,
+      "effective_target_count": 5,
+      "target_pruning_applied": false,
+      "eligible_unit_ids": [
+        "U01",
+        "U02",
+        "U03",
+        "U04"
+      ],
+      "ineligible_unit_reasons": {},
+      "reachable_unit_target_pairs": 10,
+      "cartesian_action_space_size": 100,
+      "search_mode": "EXACT_ENUMERATION",
+      "search_result_label": "EXACT_ENUMERATION_ON_SELECTED_TARGETS",
+      "truncated": true,
+      "candidates_count": 12,
+      "effective_max_candidates": 12,
+      "distinct_tactical_signatures": 11,
+      "distinct_full_plan_signatures": 12,
+      "mandatory_anchor_ids": {
+        "no_new_dispatch": "cand_2e38e77b22c314a4",
+        "nearest_feasible": "cand_8a3958009a4c4d7c"
+      },
+      "anchors_merged": false,
+      "category_counts": {
+        "ALTERNATIVE_ENGAGEMENT_CELL": 1,
+        "ANCHOR_NEAREST_FEASIBLE": 1,
+        "ANCHOR_NO_NEW_DISPATCH": 1,
+        "COOPERATIVE_COALITION": 1,
+        "GREEDY_PRIORITY_VARIANT": 2,
+        "RESERVE_HOLD_IDLE_VARIANT": 6
+      },
+      "deduplicated_plans_count": 14,
+      "rejected_plans_count": 0,
+      "asset_provenance_kind": "SYNTHETIC",
+      "internal_generation_runtime_ms": 322.0074,
+      "timing": {
+        "warmup_runs": 1,
+        "sample_count": 3,
+        "min_ms": 299.9163,
+        "median_ms": 317.637,
+        "max_ms": 322.846,
+        "mean_ms": 313.4664,
+        "samples_ms": [
+          317.637,
+          299.9163,
+          322.846
+        ]
+      }
+    },
+    {
+      "benchmark_id": "cgen_dev64_s04_stoch",
+      "scenario_key": "dev64_s04_multi_ignition_stoch",
+      "title": "Dev 64x64 S04 Multi-Ignition Step 6 (StochasticNeighborBaselineSpread + Step-Indexed CRN)",
+      "grid_shape": [
+        64,
+        64
+      ],
+      "spread_model_kind": "StochasticNeighborBaselineSpread",
+      "provenance_note": "SYNTHETIC development dataset + baseline stochastic spread; NOT calibrated physics.",
+      "config": {
+        "max_targets": 8,
+        "max_candidates": 6,
+        "beam_width": 6,
+        "exact_enum_cap": 256,
+        "max_engagement_cells_per_pair": 2,
+        "max_coalitions_per_target": 4,
+        "max_variants_per_tactical_assignment": 2
+      },
+      "total_burning_targets": 11,
+      "effective_target_count": 8,
+      "target_pruning_applied": true,
+      "eligible_unit_ids": [
+        "U01",
+        "U02",
+        "U03",
+        "U04"
+      ],
+      "ineligible_unit_reasons": {},
+      "reachable_unit_target_pairs": 16,
+      "cartesian_action_space_size": 256,
+      "search_mode": "EXACT_ENUMERATION",
+      "search_result_label": "EXACT_ENUMERATION_ON_SELECTED_TARGETS",
+      "truncated": true,
+      "candidates_count": 6,
+      "effective_max_candidates": 6,
+      "distinct_tactical_signatures": 5,
+      "distinct_full_plan_signatures": 6,
+      "mandatory_anchor_ids": {
+        "no_new_dispatch": "cand_2e38e77b22c314a4",
+        "nearest_feasible": "cand_581ca782df21d0f1"
+      },
+      "anchors_merged": false,
+      "category_counts": {
+        "ALTERNATIVE_ENGAGEMENT_CELL": 1,
+        "ANCHOR_NEAREST_FEASIBLE": 1,
+        "ANCHOR_NO_NEW_DISPATCH": 1,
+        "COOPERATIVE_COALITION": 1,
+        "GREEDY_PRIORITY_VARIANT": 1,
+        "RESERVE_HOLD_IDLE_VARIANT": 1
+      },
+      "deduplicated_plans_count": 17,
+      "rejected_plans_count": 0,
+      "asset_provenance_kind": "UNAVAILABLE",
+      "internal_generation_runtime_ms": 319.2828,
+      "timing": {
+        "warmup_runs": 1,
+        "sample_count": 3,
+        "min_ms": 311.2825,
+        "median_ms": 319.8955,
+        "max_ms": 334.2645,
+        "mean_ms": 321.8142,
+        "samples_ms": [
+          311.2825,
+          334.2645,
+          319.8955
+        ]
+      }
+    },
+    {
+      "benchmark_id": "cgen_stress64_4t_8c",
+      "scenario_key": "stress64_8u_40t_disconnected",
+      "title": "Stress 64x64 8 Units / 40 Burning Targets (4-Quadrant Water Walls + Isolated Island U8)",
+      "grid_shape": [
+        64,
+        64
+      ],
+      "spread_model_kind": "PhysicsInformedSpreadModel",
+      "provenance_note": "SYNTHETIC Phase 7.2.2 stress fixture; NOT real wildfire data.",
+      "config": {
+        "max_targets": 4,
+        "max_candidates": 8,
+        "beam_width": 4,
+        "exact_enum_cap": 256,
+        "max_engagement_cells_per_pair": 2,
+        "max_coalitions_per_target": 4,
+        "max_variants_per_tactical_assignment": 2
+      },
+      "total_burning_targets": 40,
+      "effective_target_count": 7,
+      "target_pruning_applied": true,
+      "eligible_unit_ids": [
+        "U1",
+        "U2",
+        "U3",
+        "U4",
+        "U5",
+        "U6",
+        "U7",
+        "U8"
+      ],
+      "ineligible_unit_reasons": {},
+      "reachable_unit_target_pairs": 13,
+      "cartesian_action_space_size": 46875,
+      "search_mode": "BOUNDED_HEURISTIC_BEAM",
+      "search_result_label": "BEST_CANDIDATES_FROM_BOUNDED_GENERATION",
+      "truncated": true,
+      "candidates_count": 8,
+      "effective_max_candidates": 8,
+      "distinct_tactical_signatures": 7,
+      "distinct_full_plan_signatures": 8,
+      "mandatory_anchor_ids": {
+        "no_new_dispatch": "cand_2e38e77b22c314a4",
+        "nearest_feasible": "cand_ea19a7874f69ee2d"
+      },
+      "anchors_merged": false,
+      "category_counts": {
+        "ALTERNATIVE_ENGAGEMENT_CELL": 1,
+        "ANCHOR_NEAREST_FEASIBLE": 1,
+        "ANCHOR_NO_NEW_DISPATCH": 1,
+        "COOPERATIVE_COALITION": 2,
+        "HEURISTIC_BEAM": 2,
+        "RESERVE_HOLD_IDLE_VARIANT": 1
+      },
+      "deduplicated_plans_count": 6,
+      "rejected_plans_count": 0,
+      "asset_provenance_kind": "UNAVAILABLE",
+      "internal_generation_runtime_ms": 276.5539,
+      "timing": {
+        "warmup_runs": 1,
+        "sample_count": 3,
+        "min_ms": 243.4584,
+        "median_ms": 247.2216,
+        "max_ms": 277.0187,
+        "mean_ms": 255.8996,
+        "samples_ms": [
+          243.4584,
+          247.2216,
+          277.0187
+        ]
+      }
+    },
+    {
+      "benchmark_id": "cgen_stress64_8t_16c",
+      "scenario_key": "stress64_8u_40t_disconnected",
+      "title": "Stress 64x64 8 Units / 40 Burning Targets (4-Quadrant Water Walls + Isolated Island U8)",
+      "grid_shape": [
+        64,
+        64
+      ],
+      "spread_model_kind": "PhysicsInformedSpreadModel",
+      "provenance_note": "SYNTHETIC Phase 7.2.2 stress fixture; NOT real wildfire data.",
+      "config": {
+        "max_targets": 8,
+        "max_candidates": 16,
+        "beam_width": 6,
+        "exact_enum_cap": 256,
+        "max_engagement_cells_per_pair": 2,
+        "max_coalitions_per_target": 4,
+        "max_variants_per_tactical_assignment": 2
+      },
+      "total_burning_targets": 40,
+      "effective_target_count": 8,
+      "target_pruning_applied": true,
+      "eligible_unit_ids": [
+        "U1",
+        "U2",
+        "U3",
+        "U4",
+        "U5",
+        "U6",
+        "U7",
+        "U8"
+      ],
+      "ineligible_unit_reasons": {},
+      "reachable_unit_target_pairs": 15,
+      "cartesian_action_space_size": 91875,
+      "search_mode": "BOUNDED_HEURISTIC_BEAM",
+      "search_result_label": "BEST_CANDIDATES_FROM_BOUNDED_GENERATION",
+      "truncated": true,
+      "candidates_count": 16,
+      "effective_max_candidates": 16,
+      "distinct_tactical_signatures": 15,
+      "distinct_full_plan_signatures": 16,
+      "mandatory_anchor_ids": {
+        "no_new_dispatch": "cand_2e38e77b22c314a4",
+        "nearest_feasible": "cand_ea19a7874f69ee2d"
+      },
+      "anchors_merged": false,
+      "category_counts": {
+        "ALTERNATIVE_ENGAGEMENT_CELL": 1,
+        "ANCHOR_NEAREST_FEASIBLE": 1,
+        "ANCHOR_NO_NEW_DISPATCH": 1,
+        "COOPERATIVE_COALITION": 7,
+        "GREEDY_PRIORITY_VARIANT": 1,
+        "HEURISTIC_BEAM": 3,
+        "RESERVE_HOLD_IDLE_VARIANT": 2
+      },
+      "deduplicated_plans_count": 6,
+      "rejected_plans_count": 0,
+      "asset_provenance_kind": "UNAVAILABLE",
+      "internal_generation_runtime_ms": 276.2185,
+      "timing": {
+        "warmup_runs": 1,
+        "sample_count": 3,
+        "min_ms": 259.7245,
+        "median_ms": 264.3554,
+        "max_ms": 276.6879,
+        "mean_ms": 266.9226,
+        "samples_ms": [
+          264.3554,
+          259.7245,
+          276.6879
+        ]
+      }
+    },
+    {
+      "benchmark_id": "cgen_coop_2u",
+      "scenario_key": "coop_2u_burnout_threshold",
+      "title": "Cooperative 2-Unit Suppression Before Burnout (10x10 Synthetic)",
+      "grid_shape": [
+        10,
+        10
+      ],
+      "spread_model_kind": "PhysicsInformedSpreadModel",
+      "provenance_note": "SYNTHETIC Phase 7.2.2 cooperative suppression fixture.",
+      "config": {
+        "max_targets": 6,
+        "max_candidates": 24,
+        "beam_width": 6,
+        "exact_enum_cap": 256,
+        "max_engagement_cells_per_pair": 2,
+        "max_coalitions_per_target": 4,
+        "max_variants_per_tactical_assignment": 2
+      },
+      "total_burning_targets": 1,
+      "effective_target_count": 1,
+      "target_pruning_applied": false,
+      "eligible_unit_ids": [
+        "U1",
+        "U2"
+      ],
+      "ineligible_unit_reasons": {},
+      "reachable_unit_target_pairs": 2,
+      "cartesian_action_space_size": 9,
+      "search_mode": "EXACT_ENUMERATION",
+      "search_result_label": "EXACT_ENUMERATION_ON_SELECTED_TARGETS",
+      "truncated": true,
+      "candidates_count": 7,
+      "effective_max_candidates": 24,
+      "distinct_tactical_signatures": 4,
+      "distinct_full_plan_signatures": 7,
+      "mandatory_anchor_ids": {
+        "no_new_dispatch": "cand_2e38e77b22c314a4",
+        "nearest_feasible": "cand_957ddd0feea23fe6"
+      },
+      "anchors_merged": false,
+      "category_counts": {
+        "ALTERNATIVE_ENGAGEMENT_CELL": 3,
+        "ANCHOR_NEAREST_FEASIBLE": 1,
+        "ANCHOR_NO_NEW_DISPATCH": 1,
+        "GREEDY_PRIORITY_VARIANT": 1,
+        "RESERVE_HOLD_IDLE_VARIANT": 1
+      },
+      "deduplicated_plans_count": 11,
+      "rejected_plans_count": 0,
+      "asset_provenance_kind": "UNAVAILABLE",
+      "internal_generation_runtime_ms": 4.7223,
+      "timing": {
+        "warmup_runs": 1,
+        "sample_count": 3,
+        "min_ms": 4.4327,
+        "median_ms": 4.8367,
+        "max_ms": 5.4736,
+        "mean_ms": 4.9143,
+        "samples_ms": [
+          4.4327,
+          5.4736,
+          4.8367
+        ]
+      }
+    },
+    {
+      "benchmark_id": "cgen_water_barrier_disconnected",
+      "scenario_key": "water_barrier_no_feasible_target",
+      "title": "Water Barrier Disconnected / No Feasible Target (10x10 Synthetic)",
+      "grid_shape": [
+        10,
+        10
+      ],
+      "spread_model_kind": "PhysicsInformedSpreadModel",
+      "provenance_note": "SYNTHETIC disconnected water-barrier fixture.",
+      "config": {
+        "max_targets": 6,
+        "max_candidates": 8,
+        "beam_width": 6,
+        "exact_enum_cap": 256,
+        "max_engagement_cells_per_pair": 2,
+        "max_coalitions_per_target": 4,
+        "max_variants_per_tactical_assignment": 2
+      },
+      "total_burning_targets": 1,
+      "effective_target_count": 1,
+      "target_pruning_applied": false,
+      "eligible_unit_ids": [
+        "U1"
+      ],
+      "ineligible_unit_reasons": {},
+      "reachable_unit_target_pairs": 0,
+      "cartesian_action_space_size": 1,
+      "search_mode": "TRIVIAL_EMPTY_ONLY",
+      "search_result_label": "TRIVIAL_ANCHORS_ONLY",
+      "truncated": false,
+      "candidates_count": 1,
+      "effective_max_candidates": 8,
+      "distinct_tactical_signatures": 1,
+      "distinct_full_plan_signatures": 1,
+      "mandatory_anchor_ids": {
+        "no_new_dispatch": "cand_2e38e77b22c314a4",
+        "nearest_feasible": "cand_2e38e77b22c314a4"
+      },
+      "anchors_merged": true,
+      "category_counts": {
+        "ANCHOR_NO_NEW_DISPATCH": 1
+      },
+      "deduplicated_plans_count": 1,
+      "rejected_plans_count": 0,
+      "asset_provenance_kind": "UNAVAILABLE",
+      "internal_generation_runtime_ms": 1.8795,
+      "timing": {
+        "warmup_runs": 1,
+        "sample_count": 3,
+        "min_ms": 1.9472,
+        "median_ms": 1.9567,
+        "max_ms": 2.015,
+        "mean_ms": 1.973,
+        "samples_ms": [
+          2.015,
+          1.9567,
+          1.9472
+        ]
+      }
+    },
+    {
+      "benchmark_id": "cgen_zero_fire",
+      "scenario_key": "zero_fire_no_ignitions",
+      "title": "Dev 64x64 Zero-Fire / No Ignitions (early_stop=False)",
+      "grid_shape": [
+        64,
+        64
+      ],
+      "spread_model_kind": "PhysicsInformedSpreadModel",
+      "provenance_note": "SYNTHETIC development dataset with zero ignitions.",
+      "config": {
+        "max_targets": 6,
+        "max_candidates": 8,
+        "beam_width": 6,
+        "exact_enum_cap": 256,
+        "max_engagement_cells_per_pair": 2,
+        "max_coalitions_per_target": 4,
+        "max_variants_per_tactical_assignment": 2
+      },
+      "total_burning_targets": 0,
+      "effective_target_count": 0,
+      "target_pruning_applied": false,
+      "eligible_unit_ids": [
+        "U01",
+        "U02",
+        "U03",
+        "U04"
+      ],
+      "ineligible_unit_reasons": {},
+      "reachable_unit_target_pairs": 0,
+      "cartesian_action_space_size": 1,
+      "search_mode": "TRIVIAL_EMPTY_ONLY",
+      "search_result_label": "TRIVIAL_ANCHORS_ONLY",
+      "truncated": false,
+      "candidates_count": 1,
+      "effective_max_candidates": 8,
+      "distinct_tactical_signatures": 1,
+      "distinct_full_plan_signatures": 1,
+      "mandatory_anchor_ids": {
+        "no_new_dispatch": "cand_2e38e77b22c314a4",
+        "nearest_feasible": "cand_2e38e77b22c314a4"
+      },
+      "anchors_merged": true,
+      "category_counts": {
+        "ANCHOR_NO_NEW_DISPATCH": 1
+      },
+      "deduplicated_plans_count": 1,
+      "rejected_plans_count": 0,
+      "asset_provenance_kind": "UNAVAILABLE",
+      "internal_generation_runtime_ms": 1.9187,
+      "timing": {
+        "warmup_runs": 1,
+        "sample_count": 3,
+        "min_ms": 1.8776,
+        "median_ms": 1.8918,
+        "max_ms": 1.9835,
+        "mean_ms": 1.9176,
+        "samples_ms": [
+          1.8918,
+          1.8776,
+          1.9835
+        ]
+      }
+    }
+  ],
+  "counterfactual_evaluation": [
+    {
+      "benchmark_id": "eval_dev64_s01_det",
+      "scenario_key": "dev64_s01_single_ignition",
+      "grid_shape": [
+        64,
+        64
+      ],
+      "spread_model_name": "reduced_order_physics_mtt",
+      "spread_model_crn_mode": "DETERMINISTIC_PHYSICS_NO_RNG",
+      "is_deterministic": true,
+      "step_indexed_crn": false,
+      "rollout_horizon_steps": 6,
+      "replication_count": 1,
+      "rollout_seeds": [
+        null
+      ],
+      "evaluation_config": {
+        "rollout_horizon_steps": 6,
+        "rollout_seeds": null,
+        "causal_mode": "CAUSAL_ONLY",
+        "require_step_indexed_crn": true,
+        "forbid_synthetic_assets": false,
+        "require_matching_generation_assets": false,
+        "stop_on_mandatory_baseline_failure": true,
+        "max_total_rollout_calls": 32,
+        "max_wall_time_seconds": 30.0
+      },
+      "max_total_rollout_calls": 32,
+      "total_candidates_input": 7,
+      "evaluated_candidates_count": 7,
+      "incomplete_candidates_count": 0,
+      "skipped_budget_candidates_count": 0,
+      "failed_candidates_count": 0,
+      "rejected_candidates_count": 0,
+      "total_rollout_calls_executed": 7,
+      "discarded_partial_replications_count": 0,
+      "discarded_extraction_failed_replications_count": 0,
+      "failed_rollout_calls_count": 0,
+      "batch_complete": true,
+      "budget_truncated": false,
+      "mandatory_anchor_status": {
+        "no_new_dispatch": "EVALUATED",
+        "nearest_feasible": "EVALUATED"
+      },
+      "asset_catalogue_matches_generation": true,
+      "internal_total_wall_time_ms": 605.2525,
+      "avg_replication_runtime_ms": 85.4921,
+      "median_replication_runtime_ms": 79.1936,
+      "max_replication_runtime_ms": 163.8423,
+      "timing": {
+        "warmup_runs": 1,
+        "sample_count": 3,
+        "min_ms": 591.037,
+        "median_ms": 605.3744,
+        "max_ms": 648.5022,
+        "mean_ms": 614.9712,
+        "samples_ms": [
+          648.5022,
+          591.037,
+          605.3744
+        ]
+      }
+    },
+    {
+      "benchmark_id": "eval_dev64_s04_det_4c",
+      "scenario_key": "dev64_s04_multi_ignition_det",
+      "grid_shape": [
+        64,
+        64
+      ],
+      "spread_model_name": "reduced_order_physics_mtt",
+      "spread_model_crn_mode": "DETERMINISTIC_PHYSICS_NO_RNG",
+      "is_deterministic": true,
+      "step_indexed_crn": false,
+      "rollout_horizon_steps": 6,
+      "replication_count": 1,
+      "rollout_seeds": [
+        null
+      ],
+      "evaluation_config": {
+        "rollout_horizon_steps": 6,
+        "rollout_seeds": null,
+        "causal_mode": "CAUSAL_ONLY",
+        "require_step_indexed_crn": true,
+        "forbid_synthetic_assets": false,
+        "require_matching_generation_assets": false,
+        "stop_on_mandatory_baseline_failure": true,
+        "max_total_rollout_calls": 32,
+        "max_wall_time_seconds": 30.0
+      },
+      "max_total_rollout_calls": 32,
+      "total_candidates_input": 4,
+      "evaluated_candidates_count": 4,
+      "incomplete_candidates_count": 0,
+      "skipped_budget_candidates_count": 0,
+      "failed_candidates_count": 0,
+      "rejected_candidates_count": 0,
+      "total_rollout_calls_executed": 4,
+      "discarded_partial_replications_count": 0,
+      "discarded_extraction_failed_replications_count": 0,
+      "failed_rollout_calls_count": 0,
+      "batch_complete": true,
+      "budget_truncated": false,
+      "mandatory_anchor_status": {
+        "no_new_dispatch": "EVALUATED",
+        "nearest_feasible": "EVALUATED"
+      },
+      "asset_catalogue_matches_generation": true,
+      "internal_total_wall_time_ms": 1075.6661,
+      "avg_replication_runtime_ms": 263.6511,
+      "median_replication_runtime_ms": 258.9617,
+      "max_replication_runtime_ms": 311.3746,
+      "timing": {
+        "warmup_runs": 1,
+        "sample_count": 3,
+        "min_ms": 1075.8658,
+        "median_ms": 1192.0308,
+        "max_ms": 1210.1253,
+        "mean_ms": 1159.3406,
+        "samples_ms": [
+          1210.1253,
+          1192.0308,
+          1075.8658
+        ]
+      }
+    },
+    {
+      "benchmark_id": "eval_dev64_s04_det_12c",
+      "scenario_key": "dev64_s04_multi_ignition_det",
+      "grid_shape": [
+        64,
+        64
+      ],
+      "spread_model_name": "reduced_order_physics_mtt",
+      "spread_model_crn_mode": "DETERMINISTIC_PHYSICS_NO_RNG",
+      "is_deterministic": true,
+      "step_indexed_crn": false,
+      "rollout_horizon_steps": 6,
+      "replication_count": 1,
+      "rollout_seeds": [
+        null
+      ],
+      "evaluation_config": {
+        "rollout_horizon_steps": 6,
+        "rollout_seeds": null,
+        "causal_mode": "CAUSAL_ONLY",
+        "require_step_indexed_crn": true,
+        "forbid_synthetic_assets": false,
+        "require_matching_generation_assets": false,
+        "stop_on_mandatory_baseline_failure": true,
+        "max_total_rollout_calls": 32,
+        "max_wall_time_seconds": 30.0
+      },
+      "max_total_rollout_calls": 32,
+      "total_candidates_input": 12,
+      "evaluated_candidates_count": 12,
+      "incomplete_candidates_count": 0,
+      "skipped_budget_candidates_count": 0,
+      "failed_candidates_count": 0,
+      "rejected_candidates_count": 0,
+      "total_rollout_calls_executed": 12,
+      "discarded_partial_replications_count": 0,
+      "discarded_extraction_failed_replications_count": 0,
+      "failed_rollout_calls_count": 0,
+      "batch_complete": true,
+      "budget_truncated": false,
+      "mandatory_anchor_status": {
+        "no_new_dispatch": "EVALUATED",
+        "nearest_feasible": "EVALUATED"
+      },
+      "asset_catalogue_matches_generation": true,
+      "internal_total_wall_time_ms": 3291.3925,
+      "avg_replication_runtime_ms": 272.1641,
+      "median_replication_runtime_ms": 261.946,
+      "max_replication_runtime_ms": 370.146,
+      "timing": {
+        "warmup_runs": 1,
+        "sample_count": 3,
+        "min_ms": 3189.8996,
+        "median_ms": 3291.6773,
+        "max_ms": 3321.6455,
+        "mean_ms": 3267.7408,
+        "samples_ms": [
+          3189.8996,
+          3321.6455,
+          3291.6773
+        ]
+      }
+    },
+    {
+      "benchmark_id": "eval_stress64_4c_det",
+      "scenario_key": "stress64_8u_40t_disconnected",
+      "grid_shape": [
+        64,
+        64
+      ],
+      "spread_model_name": "reduced_order_physics_mtt",
+      "spread_model_crn_mode": "DETERMINISTIC_PHYSICS_NO_RNG",
+      "is_deterministic": true,
+      "step_indexed_crn": false,
+      "rollout_horizon_steps": 4,
+      "replication_count": 1,
+      "rollout_seeds": [
+        null
+      ],
+      "evaluation_config": {
+        "rollout_horizon_steps": 4,
+        "rollout_seeds": null,
+        "causal_mode": "CAUSAL_ONLY",
+        "require_step_indexed_crn": true,
+        "forbid_synthetic_assets": false,
+        "require_matching_generation_assets": false,
+        "stop_on_mandatory_baseline_failure": true,
+        "max_total_rollout_calls": 32,
+        "max_wall_time_seconds": 30.0
+      },
+      "max_total_rollout_calls": 32,
+      "total_candidates_input": 4,
+      "evaluated_candidates_count": 4,
+      "incomplete_candidates_count": 0,
+      "skipped_budget_candidates_count": 0,
+      "failed_candidates_count": 0,
+      "rejected_candidates_count": 0,
+      "total_rollout_calls_executed": 4,
+      "discarded_partial_replications_count": 0,
+      "discarded_extraction_failed_replications_count": 0,
+      "failed_rollout_calls_count": 0,
+      "batch_complete": true,
+      "budget_truncated": false,
+      "mandatory_anchor_status": {
+        "no_new_dispatch": "EVALUATED",
+        "nearest_feasible": "EVALUATED"
+      },
+      "asset_catalogue_matches_generation": true,
+      "internal_total_wall_time_ms": 889.0311,
+      "avg_replication_runtime_ms": 218.6647,
+      "median_replication_runtime_ms": 167.0729,
+      "max_replication_runtime_ms": 391.6893,
+      "timing": {
+        "warmup_runs": 1,
+        "sample_count": 3,
+        "min_ms": 832.4527,
+        "median_ms": 876.9316,
+        "max_ms": 889.2291,
+        "mean_ms": 866.2045,
+        "samples_ms": [
+          832.4527,
+          876.9316,
+          889.2291
+        ]
+      }
+    },
+    {
+      "benchmark_id": "eval_stress64_16c_det",
+      "scenario_key": "stress64_8u_40t_disconnected",
+      "grid_shape": [
+        64,
+        64
+      ],
+      "spread_model_name": "reduced_order_physics_mtt",
+      "spread_model_crn_mode": "DETERMINISTIC_PHYSICS_NO_RNG",
+      "is_deterministic": true,
+      "step_indexed_crn": false,
+      "rollout_horizon_steps": 4,
+      "replication_count": 1,
+      "rollout_seeds": [
+        null
+      ],
+      "evaluation_config": {
+        "rollout_horizon_steps": 4,
+        "rollout_seeds": null,
+        "causal_mode": "CAUSAL_ONLY",
+        "require_step_indexed_crn": true,
+        "forbid_synthetic_assets": false,
+        "require_matching_generation_assets": false,
+        "stop_on_mandatory_baseline_failure": true,
+        "max_total_rollout_calls": 32,
+        "max_wall_time_seconds": 30.0
+      },
+      "max_total_rollout_calls": 32,
+      "total_candidates_input": 16,
+      "evaluated_candidates_count": 16,
+      "incomplete_candidates_count": 0,
+      "skipped_budget_candidates_count": 0,
+      "failed_candidates_count": 0,
+      "rejected_candidates_count": 0,
+      "total_rollout_calls_executed": 16,
+      "discarded_partial_replications_count": 0,
+      "discarded_extraction_failed_replications_count": 0,
+      "failed_rollout_calls_count": 0,
+      "batch_complete": true,
+      "budget_truncated": false,
+      "mandatory_anchor_status": {
+        "no_new_dispatch": "EVALUATED",
+        "nearest_feasible": "EVALUATED"
+      },
+      "asset_catalogue_matches_generation": true,
+      "internal_total_wall_time_ms": 2354.6253,
+      "avg_replication_runtime_ms": 145.7606,
+      "median_replication_runtime_ms": 134.3511,
+      "max_replication_runtime_ms": 256.2281,
+      "timing": {
+        "warmup_runs": 1,
+        "sample_count": 3,
+        "min_ms": 2234.9373,
+        "median_ms": 2339.1029,
+        "max_ms": 2354.8987,
+        "mean_ms": 2309.6463,
+        "samples_ms": [
+          2234.9373,
+          2339.1029,
+          2354.8987
+        ]
+      }
+    },
+    {
+      "benchmark_id": "eval_stress64_16c_budget_truncated",
+      "scenario_key": "stress64_8u_40t_disconnected",
+      "grid_shape": [
+        64,
+        64
+      ],
+      "spread_model_name": "reduced_order_physics_mtt",
+      "spread_model_crn_mode": "DETERMINISTIC_PHYSICS_NO_RNG",
+      "is_deterministic": true,
+      "step_indexed_crn": false,
+      "rollout_horizon_steps": 4,
+      "replication_count": 1,
+      "rollout_seeds": [
+        null
+      ],
+      "evaluation_config": {
+        "rollout_horizon_steps": 4,
+        "rollout_seeds": null,
+        "causal_mode": "CAUSAL_ONLY",
+        "require_step_indexed_crn": true,
+        "forbid_synthetic_assets": false,
+        "require_matching_generation_assets": false,
+        "stop_on_mandatory_baseline_failure": true,
+        "max_total_rollout_calls": 6,
+        "max_wall_time_seconds": 30.0
+      },
+      "max_total_rollout_calls": 6,
+      "total_candidates_input": 16,
+      "evaluated_candidates_count": 6,
+      "incomplete_candidates_count": 0,
+      "skipped_budget_candidates_count": 10,
+      "failed_candidates_count": 0,
+      "rejected_candidates_count": 0,
+      "total_rollout_calls_executed": 6,
+      "discarded_partial_replications_count": 0,
+      "discarded_extraction_failed_replications_count": 0,
+      "failed_rollout_calls_count": 0,
+      "batch_complete": false,
+      "budget_truncated": true,
+      "mandatory_anchor_status": {
+        "no_new_dispatch": "EVALUATED",
+        "nearest_feasible": "EVALUATED"
+      },
+      "asset_catalogue_matches_generation": true,
+      "internal_total_wall_time_ms": 943.5998,
+      "avg_replication_runtime_ms": 155.2195,
+      "median_replication_runtime_ms": 136.8017,
+      "max_replication_runtime_ms": 251.4906,
+      "timing": {
+        "warmup_runs": 1,
+        "sample_count": 3,
+        "min_ms": 943.7616,
+        "median_ms": 963.4067,
+        "max_ms": 1085.5378,
+        "mean_ms": 997.5687,
+        "samples_ms": [
+          963.4067,
+          1085.5378,
+          943.7616
+        ]
+      }
+    },
+    {
+      "benchmark_id": "eval_coop_2u_det",
+      "scenario_key": "coop_2u_burnout_threshold",
+      "grid_shape": [
+        10,
+        10
+      ],
+      "spread_model_name": "reduced_order_physics_mtt",
+      "spread_model_crn_mode": "DETERMINISTIC_PHYSICS_NO_RNG",
+      "is_deterministic": true,
+      "step_indexed_crn": false,
+      "rollout_horizon_steps": 6,
+      "replication_count": 1,
+      "rollout_seeds": [
+        null
+      ],
+      "evaluation_config": {
+        "rollout_horizon_steps": 6,
+        "rollout_seeds": null,
+        "causal_mode": "CAUSAL_ONLY",
+        "require_step_indexed_crn": true,
+        "forbid_synthetic_assets": false,
+        "require_matching_generation_assets": false,
+        "stop_on_mandatory_baseline_failure": true,
+        "max_total_rollout_calls": 32,
+        "max_wall_time_seconds": 30.0
+      },
+      "max_total_rollout_calls": 32,
+      "total_candidates_input": 7,
+      "evaluated_candidates_count": 7,
+      "incomplete_candidates_count": 0,
+      "skipped_budget_candidates_count": 0,
+      "failed_candidates_count": 0,
+      "rejected_candidates_count": 0,
+      "total_rollout_calls_executed": 7,
+      "discarded_partial_replications_count": 0,
+      "discarded_extraction_failed_replications_count": 0,
+      "failed_rollout_calls_count": 0,
+      "batch_complete": true,
+      "budget_truncated": false,
+      "mandatory_anchor_status": {
+        "no_new_dispatch": "EVALUATED",
+        "nearest_feasible": "EVALUATED"
+      },
+      "asset_catalogue_matches_generation": true,
+      "internal_total_wall_time_ms": 23.65,
+      "avg_replication_runtime_ms": 2.9109,
+      "median_replication_runtime_ms": 3.2386,
+      "max_replication_runtime_ms": 3.7379,
+      "timing": {
+        "warmup_runs": 1,
+        "sample_count": 3,
+        "min_ms": 23.7661,
+        "median_ms": 26.1426,
+        "max_ms": 27.8495,
+        "mean_ms": 25.9194,
+        "samples_ms": [
+          26.1426,
+          27.8495,
+          23.7661
+        ]
+      }
+    },
+    {
+      "benchmark_id": "eval_water_barrier_det",
+      "scenario_key": "water_barrier_no_feasible_target",
+      "grid_shape": [
+        10,
+        10
+      ],
+      "spread_model_name": "reduced_order_physics_mtt",
+      "spread_model_crn_mode": "DETERMINISTIC_PHYSICS_NO_RNG",
+      "is_deterministic": true,
+      "step_indexed_crn": false,
+      "rollout_horizon_steps": 4,
+      "replication_count": 1,
+      "rollout_seeds": [
+        null
+      ],
+      "evaluation_config": {
+        "rollout_horizon_steps": 4,
+        "rollout_seeds": null,
+        "causal_mode": "CAUSAL_ONLY",
+        "require_step_indexed_crn": true,
+        "forbid_synthetic_assets": false,
+        "require_matching_generation_assets": false,
+        "stop_on_mandatory_baseline_failure": true,
+        "max_total_rollout_calls": 16,
+        "max_wall_time_seconds": 30.0
+      },
+      "max_total_rollout_calls": 16,
+      "total_candidates_input": 1,
+      "evaluated_candidates_count": 1,
+      "incomplete_candidates_count": 0,
+      "skipped_budget_candidates_count": 0,
+      "failed_candidates_count": 0,
+      "rejected_candidates_count": 0,
+      "total_rollout_calls_executed": 1,
+      "discarded_partial_replications_count": 0,
+      "discarded_extraction_failed_replications_count": 0,
+      "failed_rollout_calls_count": 0,
+      "batch_complete": true,
+      "budget_truncated": false,
+      "mandatory_anchor_status": {
+        "nearest_feasible": "EVALUATED",
+        "no_new_dispatch": "EVALUATED"
+      },
+      "asset_catalogue_matches_generation": true,
+      "internal_total_wall_time_ms": 9.6599,
+      "avg_replication_runtime_ms": 7.0523,
+      "median_replication_runtime_ms": 7.0523,
+      "max_replication_runtime_ms": 7.0523,
+      "timing": {
+        "warmup_runs": 1,
+        "sample_count": 3,
+        "min_ms": 9.7446,
+        "median_ms": 9.8278,
+        "max_ms": 10.5428,
+        "mean_ms": 10.0384,
+        "samples_ms": [
+          9.8278,
+          10.5428,
+          9.7446
+        ]
+      }
+    },
+    {
+      "benchmark_id": "eval_zero_fire_det",
+      "scenario_key": "zero_fire_no_ignitions",
+      "grid_shape": [
+        64,
+        64
+      ],
+      "spread_model_name": "reduced_order_physics_mtt",
+      "spread_model_crn_mode": "DETERMINISTIC_PHYSICS_NO_RNG",
+      "is_deterministic": true,
+      "step_indexed_crn": false,
+      "rollout_horizon_steps": 4,
+      "replication_count": 1,
+      "rollout_seeds": [
+        null
+      ],
+      "evaluation_config": {
+        "rollout_horizon_steps": 4,
+        "rollout_seeds": null,
+        "causal_mode": "CAUSAL_ONLY",
+        "require_step_indexed_crn": true,
+        "forbid_synthetic_assets": false,
+        "require_matching_generation_assets": false,
+        "stop_on_mandatory_baseline_failure": true,
+        "max_total_rollout_calls": 16,
+        "max_wall_time_seconds": 30.0
+      },
+      "max_total_rollout_calls": 16,
+      "total_candidates_input": 1,
+      "evaluated_candidates_count": 0,
+      "incomplete_candidates_count": 1,
+      "skipped_budget_candidates_count": 0,
+      "failed_candidates_count": 0,
+      "rejected_candidates_count": 0,
+      "total_rollout_calls_executed": 1,
+      "discarded_partial_replications_count": 0,
+      "discarded_extraction_failed_replications_count": 0,
+      "failed_rollout_calls_count": 0,
+      "batch_complete": false,
+      "budget_truncated": false,
+      "mandatory_anchor_status": {
+        "nearest_feasible": "INCOMPLETE",
+        "no_new_dispatch": "INCOMPLETE"
+      },
+      "asset_catalogue_matches_generation": true,
+      "internal_total_wall_time_ms": 8.4312,
+      "avg_replication_runtime_ms": 3.9829,
+      "median_replication_runtime_ms": 3.9829,
+      "max_replication_runtime_ms": 3.9829,
+      "timing": {
+        "warmup_runs": 1,
+        "sample_count": 3,
+        "min_ms": 8.514,
+        "median_ms": 9.0275,
+        "max_ms": 11.8842,
+        "mean_ms": 9.8086,
+        "samples_ms": [
+          9.0275,
+          11.8842,
+          8.514
+        ]
+      }
+    },
+    {
+      "benchmark_id": "eval_dev64_s04_stoch_r1",
+      "scenario_key": "dev64_s04_multi_ignition_stoch",
+      "grid_shape": [
+        64,
+        64
+      ],
+      "spread_model_name": "stochastic_8_neighbor_baseline",
+      "spread_model_crn_mode": "VERIFIED_CELLWISE_STEP_INDEXED_CRN",
+      "is_deterministic": false,
+      "step_indexed_crn": true,
+      "rollout_horizon_steps": 6,
+      "replication_count": 1,
+      "rollout_seeds": [
+        101
+      ],
+      "evaluation_config": {
+        "rollout_horizon_steps": 6,
+        "rollout_seeds": [
+          101
+        ],
+        "causal_mode": "CAUSAL_ONLY",
+        "require_step_indexed_crn": true,
+        "forbid_synthetic_assets": false,
+        "require_matching_generation_assets": false,
+        "stop_on_mandatory_baseline_failure": true,
+        "max_total_rollout_calls": 64,
+        "max_wall_time_seconds": 30.0
+      },
+      "max_total_rollout_calls": 64,
+      "total_candidates_input": 6,
+      "evaluated_candidates_count": 6,
+      "incomplete_candidates_count": 0,
+      "skipped_budget_candidates_count": 0,
+      "failed_candidates_count": 0,
+      "rejected_candidates_count": 0,
+      "total_rollout_calls_executed": 6,
+      "discarded_partial_replications_count": 0,
+      "discarded_extraction_failed_replications_count": 0,
+      "failed_rollout_calls_count": 0,
+      "batch_complete": true,
+      "budget_truncated": false,
+      "mandatory_anchor_status": {
+        "no_new_dispatch": "EVALUATED",
+        "nearest_feasible": "EVALUATED"
+      },
+      "asset_catalogue_matches_generation": true,
+      "internal_total_wall_time_ms": 1617.0618,
+      "avg_replication_runtime_ms": 268.4594,
+      "median_replication_runtime_ms": 267.4257,
+      "max_replication_runtime_ms": 283.4579,
+      "timing": {
+        "warmup_runs": 1,
+        "sample_count": 3,
+        "min_ms": 1617.1953,
+        "median_ms": 1724.4499,
+        "max_ms": 1735.8209,
+        "mean_ms": 1692.4887,
+        "samples_ms": [
+          1724.4499,
+          1735.8209,
+          1617.1953
+        ]
+      }
+    },
+    {
+      "benchmark_id": "eval_dev64_s04_stoch_r4",
+      "scenario_key": "dev64_s04_multi_ignition_stoch",
+      "grid_shape": [
+        64,
+        64
+      ],
+      "spread_model_name": "stochastic_8_neighbor_baseline",
+      "spread_model_crn_mode": "VERIFIED_CELLWISE_STEP_INDEXED_CRN",
+      "is_deterministic": false,
+      "step_indexed_crn": true,
+      "rollout_horizon_steps": 6,
+      "replication_count": 4,
+      "rollout_seeds": [
+        101,
+        102,
+        103,
+        104
+      ],
+      "evaluation_config": {
+        "rollout_horizon_steps": 6,
+        "rollout_seeds": [
+          101,
+          102,
+          103,
+          104
+        ],
+        "causal_mode": "CAUSAL_ONLY",
+        "require_step_indexed_crn": true,
+        "forbid_synthetic_assets": false,
+        "require_matching_generation_assets": false,
+        "stop_on_mandatory_baseline_failure": true,
+        "max_total_rollout_calls": 128,
+        "max_wall_time_seconds": 30.0
+      },
+      "max_total_rollout_calls": 128,
+      "total_candidates_input": 6,
+      "evaluated_candidates_count": 6,
+      "incomplete_candidates_count": 0,
+      "skipped_budget_candidates_count": 0,
+      "failed_candidates_count": 0,
+      "rejected_candidates_count": 0,
+      "total_rollout_calls_executed": 24,
+      "discarded_partial_replications_count": 0,
+      "discarded_extraction_failed_replications_count": 0,
+      "failed_rollout_calls_count": 0,
+      "batch_complete": true,
+      "budget_truncated": false,
+      "mandatory_anchor_status": {
+        "no_new_dispatch": "EVALUATED",
+        "nearest_feasible": "EVALUATED"
+      },
+      "asset_catalogue_matches_generation": true,
+      "internal_total_wall_time_ms": 6930.1892,
+      "avg_replication_runtime_ms": 288.3676,
+      "median_replication_runtime_ms": 277.4868,
+      "max_replication_runtime_ms": 415.6054,
+      "timing": {
+        "warmup_runs": 1,
+        "sample_count": 3,
+        "min_ms": 6813.8133,
+        "median_ms": 6930.4894,
+        "max_ms": 7186.2858,
+        "mean_ms": 6976.8628,
+        "samples_ms": [
+          7186.2858,
+          6813.8133,
+          6930.4894
+        ]
+      }
+    },
+    {
+      "benchmark_id": "eval_dev64_s04_stoch_r4_budget_truncated",
+      "scenario_key": "dev64_s04_multi_ignition_stoch",
+      "grid_shape": [
+        64,
+        64
+      ],
+      "spread_model_name": "stochastic_8_neighbor_baseline",
+      "spread_model_crn_mode": "VERIFIED_CELLWISE_STEP_INDEXED_CRN",
+      "is_deterministic": false,
+      "step_indexed_crn": true,
+      "rollout_horizon_steps": 6,
+      "replication_count": 4,
+      "rollout_seeds": [
+        101,
+        102,
+        103,
+        104
+      ],
+      "evaluation_config": {
+        "rollout_horizon_steps": 6,
+        "rollout_seeds": [
+          101,
+          102,
+          103,
+          104
+        ],
+        "causal_mode": "CAUSAL_ONLY",
+        "require_step_indexed_crn": true,
+        "forbid_synthetic_assets": false,
+        "require_matching_generation_assets": false,
+        "stop_on_mandatory_baseline_failure": true,
+        "max_total_rollout_calls": 10,
+        "max_wall_time_seconds": 30.0
+      },
+      "max_total_rollout_calls": 10,
+      "total_candidates_input": 6,
+      "evaluated_candidates_count": 2,
+      "incomplete_candidates_count": 0,
+      "skipped_budget_candidates_count": 4,
+      "failed_candidates_count": 0,
+      "rejected_candidates_count": 0,
+      "total_rollout_calls_executed": 8,
+      "discarded_partial_replications_count": 0,
+      "discarded_extraction_failed_replications_count": 0,
+      "failed_rollout_calls_count": 0,
+      "batch_complete": false,
+      "budget_truncated": true,
+      "mandatory_anchor_status": {
+        "no_new_dispatch": "EVALUATED",
+        "nearest_feasible": "EVALUATED"
+      },
+      "asset_catalogue_matches_generation": true,
+      "internal_total_wall_time_ms": 2476.3077,
+      "avg_replication_runtime_ms": 308.974,
+      "median_replication_runtime_ms": 299.9711,
+      "max_replication_runtime_ms": 459.7985,
+      "timing": {
+        "warmup_runs": 1,
+        "sample_count": 3,
+        "min_ms": 2347.0478,
+        "median_ms": 2476.4387,
+        "max_ms": 2607.2168,
+        "mean_ms": 2476.9011,
+        "samples_ms": [
+          2347.0478,
+          2607.2168,
+          2476.4387
+        ]
+      }
+    },
+    {
+      "benchmark_id": "eval_dev64_s04_stoch_r8",
+      "scenario_key": "dev64_s04_multi_ignition_stoch",
+      "grid_shape": [
+        64,
+        64
+      ],
+      "spread_model_name": "stochastic_8_neighbor_baseline",
+      "spread_model_crn_mode": "VERIFIED_CELLWISE_STEP_INDEXED_CRN",
+      "is_deterministic": false,
+      "step_indexed_crn": true,
+      "rollout_horizon_steps": 6,
+      "replication_count": 8,
+      "rollout_seeds": [
+        101,
+        102,
+        103,
+        104,
+        105,
+        106,
+        107,
+        108
+      ],
+      "evaluation_config": {
+        "rollout_horizon_steps": 6,
+        "rollout_seeds": [
+          101,
+          102,
+          103,
+          104,
+          105,
+          106,
+          107,
+          108
+        ],
+        "causal_mode": "CAUSAL_ONLY",
+        "require_step_indexed_crn": true,
+        "forbid_synthetic_assets": false,
+        "require_matching_generation_assets": false,
+        "stop_on_mandatory_baseline_failure": true,
+        "max_total_rollout_calls": 128,
+        "max_wall_time_seconds": 30.0
+      },
+      "max_total_rollout_calls": 128,
+      "total_candidates_input": 6,
+      "evaluated_candidates_count": 6,
+      "incomplete_candidates_count": 0,
+      "skipped_budget_candidates_count": 0,
+      "failed_candidates_count": 0,
+      "rejected_candidates_count": 0,
+      "total_rollout_calls_executed": 48,
+      "discarded_partial_replications_count": 0,
+      "discarded_extraction_failed_replications_count": 0,
+      "failed_rollout_calls_count": 0,
+      "batch_complete": true,
+      "budget_truncated": false,
+      "mandatory_anchor_status": {
+        "no_new_dispatch": "EVALUATED",
+        "nearest_feasible": "EVALUATED"
+      },
+      "asset_catalogue_matches_generation": true,
+      "internal_total_wall_time_ms": 13241.4968,
+      "avg_replication_runtime_ms": 275.7345,
+      "median_replication_runtime_ms": 268.2102,
+      "max_replication_runtime_ms": 393.9359,
+      "timing": {
+        "warmup_runs": 1,
+        "sample_count": 3,
+        "min_ms": 13148.3685,
+        "median_ms": 13189.1648,
+        "max_ms": 13241.951,
+        "mean_ms": 13193.1614,
+        "samples_ms": [
+          13189.1648,
+          13148.3685,
+          13241.951
+        ]
+      }
+    }
+  ],
+  "ranking_and_statistical_evidence": [
+    {
+      "benchmark_id": "rank_dev64_s01_det",
+      "evaluation_benchmark_id": "eval_dev64_s01_det",
+      "spread_model_name": "reduced_order_physics_mtt",
+      "spread_model_crn_mode": "DETERMINISTIC_PHYSICS_NO_RNG",
+      "ranking_config": {
+        "require_complete_batch": true,
+        "alpha": 0.05,
+        "float_tol": 1e-09,
+        "exact_enumeration_max_n": 16,
+        "monte_carlo_draws": 49999,
+        "monte_carlo_master_seed": 0,
+        "include_asset_tier": null,
+        "include_cost_tier": null,
+        "allow_exploratory_asset_catalogue_mismatch": false
+      },
+      "effective_asset_tier_enabled": false,
+      "effective_cost_tier_enabled": true,
+      "tier_ablation_override_active": false,
+      "batch_completeness": "COMPLETE",
+      "batch_incompleteness_reasons": [],
+      "inference_applicability": "NOT_APPLICABLE_DETERMINISTIC",
+      "confirmatory_inference": "SUPPRESSED",
+      "confirmatory_suppression_reasons": [
+        "INFERENCE_NOT_APPLICABLE"
+      ],
+      "official_ranking_eligible": true,
+      "official_ineligibility_reasons": [],
+      "official_winner_candidate_id": "cand_de92fd5fa589615b",
+      "winner_resolved_from_objective_tie": false,
+      "best_objective_candidate_ids": [
+        "cand_de92fd5fa589615b"
+      ],
+      "mandatory_anchor_candidate_ids": {
+        "no_new_dispatch": "cand_2e38e77b22c314a4",
+        "nearest_feasible": "cand_6f24f80e14e850db"
+      },
+      "evaluated_candidates_count": 7,
+      "excluded_candidates_count": 0,
+      "prespecified_family_cardinality": null,
+      "confirmatory_family_cardinality": null,
+      "monte_carlo_hypothesis_count": 0,
+      "min_observed_pmin_display": null,
+      "any_raw_alpha_attainable": false,
+      "any_holm_step1_alpha_attainable": false,
+      "holm_rejected_null_count": 0,
+      "holm_rejected_hypotheses": [],
+      "operational_validation_status": "NOT_VALIDATED_AGAINST_OBSERVED_WILDFIRE_OUTCOMES",
+      "operational_certification": false,
+      "top_ranked_candidates": [
+        {
+          "objective_rank": 1,
+          "dense_objective_rank": 1,
+          "candidate_id": "cand_de92fd5fa589615b",
+          "category": "ALTERNATIVE_ENGAGEMENT_CELL",
+          "secondary_categories": [
+            "COOPERATIVE_COALITION"
+          ],
+          "assignments_count": 2,
+          "is_mandatory_anchor": false,
+          "mandatory_anchor_roles": [],
+          "empirical_relation": "DETERMINISTIC_STRICTLY_BETTER",
+          "deciding_tier": "operational_costs",
+          "deciding_metric": "capacity_consumed_units",
+          "newly_exposed_criticality_sum_mean": null,
+          "rollout_new_ignited_area_ha_mean": 0.0,
+          "non_containment_rate": 0.0,
+          "restricted_containment_time_minutes_mean": 30.0,
+          "final_active_burning_area_ha_mean": 0.0,
+          "rollout_capacity_consumed_units_mean": 18.0,
+          "rollout_travel_distance_m_mean": 6905.382387
+        },
+        {
+          "objective_rank": 2,
+          "dense_objective_rank": 2,
+          "candidate_id": "cand_9a3743329ed7ebc8",
+          "category": "GREEDY_PRIORITY_VARIANT",
+          "secondary_categories": [
+            "GREEDY_PRIORITY_VARIANT",
+            "RESERVE_HOLD_IDLE_VARIANT"
+          ],
+          "assignments_count": 1,
+          "is_mandatory_anchor": false,
+          "mandatory_anchor_roles": [],
+          "empirical_relation": "DETERMINISTIC_STRICTLY_BETTER",
+          "deciding_tier": "operational_costs",
+          "deciding_metric": "capacity_consumed_units",
+          "newly_exposed_criticality_sum_mean": null,
+          "rollout_new_ignited_area_ha_mean": 0.0,
+          "non_containment_rate": 0.0,
+          "restricted_containment_time_minutes_mean": 30.0,
+          "final_active_burning_area_ha_mean": 0.0,
+          "rollout_capacity_consumed_units_mean": 18.0,
+          "rollout_travel_distance_m_mean": 6863.961031
+        },
+        {
+          "objective_rank": 3,
+          "dense_objective_rank": 3,
+          "candidate_id": "cand_dcb3787850df207c",
+          "category": "ALTERNATIVE_ENGAGEMENT_CELL",
+          "secondary_categories": [],
+          "assignments_count": 1,
+          "is_mandatory_anchor": false,
+          "mandatory_anchor_roles": [],
+          "empirical_relation": "DETERMINISTIC_STRICTLY_BETTER",
+          "deciding_tier": "operational_costs",
+          "deciding_metric": "capacity_consumed_units",
+          "newly_exposed_criticality_sum_mean": null,
+          "rollout_new_ignited_area_ha_mean": 0.0,
+          "non_containment_rate": 0.0,
+          "restricted_containment_time_minutes_mean": 30.0,
+          "final_active_burning_area_ha_mean": 0.0,
+          "rollout_capacity_consumed_units_mean": 18.0,
+          "rollout_travel_distance_m_mean": 7005.382387
+        },
+        {
+          "objective_rank": 4,
+          "dense_objective_rank": 4,
+          "candidate_id": "cand_6f24f80e14e850db",
+          "category": "ANCHOR_NEAREST_FEASIBLE",
+          "secondary_categories": [
+            "COOPERATIVE_COALITION"
+          ],
+          "assignments_count": 2,
+          "is_mandatory_anchor": true,
+          "mandatory_anchor_roles": [
+            "nearest_feasible"
+          ],
+          "empirical_relation": "IDENTICAL_TO_BASELINE",
+          "deciding_tier": null,
+          "deciding_metric": null,
+          "newly_exposed_criticality_sum_mean": null,
+          "rollout_new_ignited_area_ha_mean": 0.0,
+          "non_containment_rate": 0.0,
+          "restricted_containment_time_minutes_mean": 30.0,
+          "final_active_burning_area_ha_mean": 0.0,
+          "rollout_capacity_consumed_units_mean": 18.0,
+          "rollout_travel_distance_m_mean": 6863.961031
+        },
+        {
+          "objective_rank": 5,
+          "dense_objective_rank": 5,
+          "candidate_id": "cand_2e38e77b22c314a4",
+          "category": "ANCHOR_NO_NEW_DISPATCH",
+          "secondary_categories": [
+            "EXACT_ENUMERATED"
+          ],
+          "assignments_count": 0,
+          "is_mandatory_anchor": true,
+          "mandatory_anchor_roles": [
+            "no_new_dispatch"
+          ],
+          "empirical_relation": "DETERMINISTIC_STRICTLY_WORSE",
+          "deciding_tier": "fire_spread",
+          "deciding_metric": "new_ignited_area_ha",
+          "newly_exposed_criticality_sum_mean": null,
+          "rollout_new_ignited_area_ha_mean": 3.0,
+          "non_containment_rate": 1.0,
+          "restricted_containment_time_minutes_mean": 60.0,
+          "final_active_burning_area_ha_mean": 2.0,
+          "rollout_capacity_consumed_units_mean": 19.000967,
+          "rollout_travel_distance_m_mean": 6963.961031
+        }
+      ],
+      "timing": {
+        "warmup_runs": 1,
+        "sample_count": 3,
+        "min_ms": 3.9532,
+        "median_ms": 4.0579,
+        "max_ms": 4.1787,
+        "mean_ms": 4.0633,
+        "samples_ms": [
+          4.1787,
+          4.0579,
+          3.9532
+        ]
+      }
+    },
+    {
+      "benchmark_id": "rank_dev64_s04_det_12c",
+      "evaluation_benchmark_id": "eval_dev64_s04_det_12c",
+      "spread_model_name": "reduced_order_physics_mtt",
+      "spread_model_crn_mode": "DETERMINISTIC_PHYSICS_NO_RNG",
+      "ranking_config": {
+        "require_complete_batch": true,
+        "alpha": 0.05,
+        "float_tol": 1e-09,
+        "exact_enumeration_max_n": 16,
+        "monte_carlo_draws": 49999,
+        "monte_carlo_master_seed": 0,
+        "include_asset_tier": null,
+        "include_cost_tier": null,
+        "allow_exploratory_asset_catalogue_mismatch": false
+      },
+      "effective_asset_tier_enabled": true,
+      "effective_cost_tier_enabled": true,
+      "tier_ablation_override_active": false,
+      "batch_completeness": "COMPLETE",
+      "batch_incompleteness_reasons": [],
+      "inference_applicability": "NOT_APPLICABLE_DETERMINISTIC",
+      "confirmatory_inference": "SUPPRESSED",
+      "confirmatory_suppression_reasons": [
+        "INFERENCE_NOT_APPLICABLE"
+      ],
+      "official_ranking_eligible": true,
+      "official_ineligibility_reasons": [],
+      "official_winner_candidate_id": "cand_bb6d416dbc86e92b",
+      "winner_resolved_from_objective_tie": false,
+      "best_objective_candidate_ids": [
+        "cand_bb6d416dbc86e92b"
+      ],
+      "mandatory_anchor_candidate_ids": {
+        "no_new_dispatch": "cand_2e38e77b22c314a4",
+        "nearest_feasible": "cand_8a3958009a4c4d7c"
+      },
+      "evaluated_candidates_count": 12,
+      "excluded_candidates_count": 0,
+      "prespecified_family_cardinality": null,
+      "confirmatory_family_cardinality": null,
+      "monte_carlo_hypothesis_count": 0,
+      "min_observed_pmin_display": null,
+      "any_raw_alpha_attainable": false,
+      "any_holm_step1_alpha_attainable": false,
+      "holm_rejected_null_count": 0,
+      "holm_rejected_hypotheses": [],
+      "operational_validation_status": "NOT_VALIDATED_AGAINST_OBSERVED_WILDFIRE_OUTCOMES",
+      "operational_certification": false,
+      "top_ranked_candidates": [
+        {
+          "objective_rank": 1,
+          "dense_objective_rank": 1,
+          "candidate_id": "cand_bb6d416dbc86e92b",
+          "category": "RESERVE_HOLD_IDLE_VARIANT",
+          "secondary_categories": [
+            "RESERVE_HOLD_IDLE_VARIANT"
+          ],
+          "assignments_count": 1,
+          "is_mandatory_anchor": false,
+          "mandatory_anchor_roles": [],
+          "empirical_relation": "DETERMINISTIC_STRICTLY_BETTER",
+          "deciding_tier": "operational_costs",
+          "deciding_metric": "travel_distance_m",
+          "newly_exposed_criticality_sum_mean": 0.0,
+          "rollout_new_ignited_area_ha_mean": 10.0,
+          "non_containment_rate": 1.0,
+          "restricted_containment_time_minutes_mean": 60.0,
+          "final_active_burning_area_ha_mean": 7.0,
+          "rollout_capacity_consumed_units_mean": 36.0,
+          "rollout_travel_distance_m_mean": 8234.213562
+        },
+        {
+          "objective_rank": 2,
+          "dense_objective_rank": 2,
+          "candidate_id": "cand_8a3958009a4c4d7c",
+          "category": "ANCHOR_NEAREST_FEASIBLE",
+          "secondary_categories": [
+            "COOPERATIVE_COALITION"
+          ],
+          "assignments_count": 2,
+          "is_mandatory_anchor": true,
+          "mandatory_anchor_roles": [
+            "nearest_feasible"
+          ],
+          "empirical_relation": "IDENTICAL_TO_BASELINE",
+          "deciding_tier": null,
+          "deciding_metric": null,
+          "newly_exposed_criticality_sum_mean": 0.0,
+          "rollout_new_ignited_area_ha_mean": 10.0,
+          "non_containment_rate": 1.0,
+          "restricted_containment_time_minutes_mean": 60.0,
+          "final_active_burning_area_ha_mean": 7.0,
+          "rollout_capacity_consumed_units_mean": 36.0,
+          "rollout_travel_distance_m_mean": 10569.747468
+        },
+        {
+          "objective_rank": 3,
+          "dense_objective_rank": 3,
+          "candidate_id": "cand_0e3729a1d77e6502",
+          "category": "RESERVE_HOLD_IDLE_VARIANT",
+          "secondary_categories": [],
+          "assignments_count": 2,
+          "is_mandatory_anchor": false,
+          "mandatory_anchor_roles": [],
+          "empirical_relation": "DETERMINISTIC_STRICTLY_WORSE",
+          "deciding_tier": "asset_exposure",
+          "deciding_metric": "new_exposed_criticality_sum",
+          "newly_exposed_criticality_sum_mean": 0.8,
+          "rollout_new_ignited_area_ha_mean": 11.0,
+          "non_containment_rate": 1.0,
+          "restricted_containment_time_minutes_mean": 60.0,
+          "final_active_burning_area_ha_mean": 9.0,
+          "rollout_capacity_consumed_units_mean": 28.562534,
+          "rollout_travel_distance_m_mean": 7248.427125
+        },
+        {
+          "objective_rank": 4,
+          "dense_objective_rank": 4,
+          "candidate_id": "cand_696b85d18d732a42",
+          "category": "ALTERNATIVE_ENGAGEMENT_CELL",
+          "secondary_categories": [],
+          "assignments_count": 2,
+          "is_mandatory_anchor": false,
+          "mandatory_anchor_roles": [],
+          "empirical_relation": "DETERMINISTIC_STRICTLY_WORSE",
+          "deciding_tier": "asset_exposure",
+          "deciding_metric": "new_exposed_criticality_sum",
+          "newly_exposed_criticality_sum_mean": 0.8,
+          "rollout_new_ignited_area_ha_mean": 11.0,
+          "non_containment_rate": 1.0,
+          "restricted_containment_time_minutes_mean": 60.0,
+          "final_active_burning_area_ha_mean": 9.0,
+          "rollout_capacity_consumed_units_mean": 31.842202,
+          "rollout_travel_distance_m_mean": 7207.005769
+        },
+        {
+          "objective_rank": 5,
+          "dense_objective_rank": 5,
+          "candidate_id": "cand_2b884b70d782c0d8",
+          "category": "RESERVE_HOLD_IDLE_VARIANT",
+          "secondary_categories": [],
+          "assignments_count": 2,
+          "is_mandatory_anchor": false,
+          "mandatory_anchor_roles": [],
+          "empirical_relation": "DETERMINISTIC_STRICTLY_WORSE",
+          "deciding_tier": "asset_exposure",
+          "deciding_metric": "new_exposed_criticality_sum",
+          "newly_exposed_criticality_sum_mean": 0.8,
+          "rollout_new_ignited_area_ha_mean": 11.0,
+          "non_containment_rate": 1.0,
+          "restricted_containment_time_minutes_mean": 60.0,
+          "final_active_burning_area_ha_mean": 9.0,
+          "rollout_capacity_consumed_units_mean": 32.236691,
+          "rollout_travel_distance_m_mean": 7165.584412
+        }
+      ],
+      "timing": {
+        "warmup_runs": 1,
+        "sample_count": 3,
+        "min_ms": 8.0837,
+        "median_ms": 8.1949,
+        "max_ms": 8.6565,
+        "mean_ms": 8.3117,
+        "samples_ms": [
+          8.6565,
+          8.0837,
+          8.1949
+        ]
+      }
+    },
+    {
+      "benchmark_id": "rank_stress64_16c_det",
+      "evaluation_benchmark_id": "eval_stress64_16c_det",
+      "spread_model_name": "reduced_order_physics_mtt",
+      "spread_model_crn_mode": "DETERMINISTIC_PHYSICS_NO_RNG",
+      "ranking_config": {
+        "require_complete_batch": true,
+        "alpha": 0.05,
+        "float_tol": 1e-09,
+        "exact_enumeration_max_n": 16,
+        "monte_carlo_draws": 49999,
+        "monte_carlo_master_seed": 0,
+        "include_asset_tier": null,
+        "include_cost_tier": null,
+        "allow_exploratory_asset_catalogue_mismatch": false
+      },
+      "effective_asset_tier_enabled": false,
+      "effective_cost_tier_enabled": true,
+      "tier_ablation_override_active": false,
+      "batch_completeness": "COMPLETE",
+      "batch_incompleteness_reasons": [],
+      "inference_applicability": "NOT_APPLICABLE_DETERMINISTIC",
+      "confirmatory_inference": "SUPPRESSED",
+      "confirmatory_suppression_reasons": [
+        "INFERENCE_NOT_APPLICABLE"
+      ],
+      "official_ranking_eligible": true,
+      "official_ineligibility_reasons": [],
+      "official_winner_candidate_id": "cand_cc8da2afaf3225d6",
+      "winner_resolved_from_objective_tie": false,
+      "best_objective_candidate_ids": [
+        "cand_cc8da2afaf3225d6"
+      ],
+      "mandatory_anchor_candidate_ids": {
+        "no_new_dispatch": "cand_2e38e77b22c314a4",
+        "nearest_feasible": "cand_ea19a7874f69ee2d"
+      },
+      "evaluated_candidates_count": 16,
+      "excluded_candidates_count": 0,
+      "prespecified_family_cardinality": null,
+      "confirmatory_family_cardinality": null,
+      "monte_carlo_hypothesis_count": 0,
+      "min_observed_pmin_display": null,
+      "any_raw_alpha_attainable": false,
+      "any_holm_step1_alpha_attainable": false,
+      "holm_rejected_null_count": 0,
+      "holm_rejected_hypotheses": [],
+      "operational_validation_status": "NOT_VALIDATED_AGAINST_OBSERVED_WILDFIRE_OUTCOMES",
+      "operational_certification": false,
+      "top_ranked_candidates": [
+        {
+          "objective_rank": 1,
+          "dense_objective_rank": 1,
+          "candidate_id": "cand_cc8da2afaf3225d6",
+          "category": "ALTERNATIVE_ENGAGEMENT_CELL",
+          "secondary_categories": [],
+          "assignments_count": 7,
+          "is_mandatory_anchor": false,
+          "mandatory_anchor_roles": [],
+          "empirical_relation": "DETERMINISTIC_STRICTLY_BETTER",
+          "deciding_tier": "operational_costs",
+          "deciding_metric": "travel_distance_m",
+          "newly_exposed_criticality_sum_mean": null,
+          "rollout_new_ignited_area_ha_mean": 177.0,
+          "non_containment_rate": 1.0,
+          "restricted_containment_time_minutes_mean": 40.0,
+          "final_active_burning_area_ha_mean": 177.0,
+          "rollout_capacity_consumed_units_mean": 252.0,
+          "rollout_travel_distance_m_mean": 4382.842712
+        },
+        {
+          "objective_rank": 2,
+          "dense_objective_rank": 2,
+          "candidate_id": "cand_ea19a7874f69ee2d",
+          "category": "ANCHOR_NEAREST_FEASIBLE",
+          "secondary_categories": [
+            "HEURISTIC_BEAM"
+          ],
+          "assignments_count": 7,
+          "is_mandatory_anchor": true,
+          "mandatory_anchor_roles": [
+            "nearest_feasible"
+          ],
+          "empirical_relation": "IDENTICAL_TO_BASELINE",
+          "deciding_tier": null,
+          "deciding_metric": null,
+          "newly_exposed_criticality_sum_mean": null,
+          "rollout_new_ignited_area_ha_mean": 177.0,
+          "non_containment_rate": 1.0,
+          "restricted_containment_time_minutes_mean": 40.0,
+          "final_active_burning_area_ha_mean": 177.0,
+          "rollout_capacity_consumed_units_mean": 252.0,
+          "rollout_travel_distance_m_mean": 4441.421356
+        },
+        {
+          "objective_rank": 3,
+          "dense_objective_rank": 3,
+          "candidate_id": "cand_584863de74a51139",
+          "category": "HEURISTIC_BEAM",
+          "secondary_categories": [],
+          "assignments_count": 7,
+          "is_mandatory_anchor": false,
+          "mandatory_anchor_roles": [],
+          "empirical_relation": "DETERMINISTIC_STRICTLY_WORSE",
+          "deciding_tier": "operational_costs",
+          "deciding_metric": "travel_distance_m",
+          "newly_exposed_criticality_sum_mean": null,
+          "rollout_new_ignited_area_ha_mean": 177.0,
+          "non_containment_rate": 1.0,
+          "restricted_containment_time_minutes_mean": 40.0,
+          "final_active_burning_area_ha_mean": 177.0,
+          "rollout_capacity_consumed_units_mean": 252.0,
+          "rollout_travel_distance_m_mean": 4541.421356
+        },
+        {
+          "objective_rank": 4,
+          "dense_objective_rank": 4,
+          "candidate_id": "cand_a6858392a5081810",
+          "category": "GREEDY_PRIORITY_VARIANT",
+          "secondary_categories": [
+            "GREEDY_PRIORITY_VARIANT",
+            "HEURISTIC_BEAM"
+          ],
+          "assignments_count": 7,
+          "is_mandatory_anchor": false,
+          "mandatory_anchor_roles": [],
+          "empirical_relation": "DETERMINISTIC_STRICTLY_WORSE",
+          "deciding_tier": "fire_spread",
+          "deciding_metric": "new_ignited_area_ha",
+          "newly_exposed_criticality_sum_mean": null,
+          "rollout_new_ignited_area_ha_mean": 180.0,
+          "non_containment_rate": 1.0,
+          "restricted_containment_time_minutes_mean": 40.0,
+          "final_active_burning_area_ha_mean": 179.0,
+          "rollout_capacity_consumed_units_mean": 251.999999,
+          "rollout_travel_distance_m_mean": 4907.106781
+        },
+        {
+          "objective_rank": 5,
+          "dense_objective_rank": 5,
+          "candidate_id": "cand_111cf78519fb66d1",
+          "category": "RESERVE_HOLD_IDLE_VARIANT",
+          "secondary_categories": [],
+          "assignments_count": 6,
+          "is_mandatory_anchor": false,
+          "mandatory_anchor_roles": [],
+          "empirical_relation": "DETERMINISTIC_STRICTLY_WORSE",
+          "deciding_tier": "fire_spread",
+          "deciding_metric": "new_ignited_area_ha",
+          "newly_exposed_criticality_sum_mean": null,
+          "rollout_new_ignited_area_ha_mean": 180.0,
+          "non_containment_rate": 1.0,
+          "restricted_containment_time_minutes_mean": 40.0,
+          "final_active_burning_area_ha_mean": 179.0,
+          "rollout_capacity_consumed_units_mean": 252.0,
+          "rollout_travel_distance_m_mean": 4341.421356
+        }
+      ],
+      "timing": {
+        "warmup_runs": 1,
+        "sample_count": 3,
+        "min_ms": 8.2166,
+        "median_ms": 8.6549,
+        "max_ms": 9.3128,
+        "mean_ms": 8.7281,
+        "samples_ms": [
+          8.6549,
+          8.2166,
+          9.3128
+        ]
+      }
+    },
+    {
+      "benchmark_id": "rank_stress64_budget_truncated_exploratory",
+      "evaluation_benchmark_id": "eval_stress64_16c_budget_truncated",
+      "spread_model_name": "reduced_order_physics_mtt",
+      "spread_model_crn_mode": "DETERMINISTIC_PHYSICS_NO_RNG",
+      "ranking_config": {
+        "require_complete_batch": false,
+        "alpha": 0.05,
+        "float_tol": 1e-09,
+        "exact_enumeration_max_n": 16,
+        "monte_carlo_draws": 49999,
+        "monte_carlo_master_seed": 0,
+        "include_asset_tier": null,
+        "include_cost_tier": null,
+        "allow_exploratory_asset_catalogue_mismatch": false
+      },
+      "effective_asset_tier_enabled": false,
+      "effective_cost_tier_enabled": true,
+      "tier_ablation_override_active": false,
+      "batch_completeness": "INCOMPLETE",
+      "batch_incompleteness_reasons": [
+        "BUDGET_TRUNCATED",
+        "CANDIDATE_NOT_EVALUATED_BUDGET"
+      ],
+      "inference_applicability": "NOT_APPLICABLE_DETERMINISTIC",
+      "confirmatory_inference": "SUPPRESSED",
+      "confirmatory_suppression_reasons": [
+        "INFERENCE_NOT_APPLICABLE",
+        "BATCH_INCOMPLETE"
+      ],
+      "official_ranking_eligible": false,
+      "official_ineligibility_reasons": [
+        "BATCH_INCOMPLETE"
+      ],
+      "official_winner_candidate_id": null,
+      "winner_resolved_from_objective_tie": false,
+      "best_objective_candidate_ids": [
+        "cand_cc8da2afaf3225d6"
+      ],
+      "mandatory_anchor_candidate_ids": {
+        "no_new_dispatch": "cand_2e38e77b22c314a4",
+        "nearest_feasible": "cand_ea19a7874f69ee2d"
+      },
+      "evaluated_candidates_count": 6,
+      "excluded_candidates_count": 10,
+      "prespecified_family_cardinality": null,
+      "confirmatory_family_cardinality": null,
+      "monte_carlo_hypothesis_count": 0,
+      "min_observed_pmin_display": null,
+      "any_raw_alpha_attainable": false,
+      "any_holm_step1_alpha_attainable": false,
+      "holm_rejected_null_count": 0,
+      "holm_rejected_hypotheses": [],
+      "operational_validation_status": "NOT_VALIDATED_AGAINST_OBSERVED_WILDFIRE_OUTCOMES",
+      "operational_certification": false,
+      "top_ranked_candidates": [
+        {
+          "objective_rank": 1,
+          "dense_objective_rank": 1,
+          "candidate_id": "cand_cc8da2afaf3225d6",
+          "category": "ALTERNATIVE_ENGAGEMENT_CELL",
+          "secondary_categories": [],
+          "assignments_count": 7,
+          "is_mandatory_anchor": false,
+          "mandatory_anchor_roles": [],
+          "empirical_relation": "DETERMINISTIC_STRICTLY_BETTER",
+          "deciding_tier": "operational_costs",
+          "deciding_metric": "travel_distance_m",
+          "newly_exposed_criticality_sum_mean": null,
+          "rollout_new_ignited_area_ha_mean": 177.0,
+          "non_containment_rate": 1.0,
+          "restricted_containment_time_minutes_mean": 40.0,
+          "final_active_burning_area_ha_mean": 177.0,
+          "rollout_capacity_consumed_units_mean": 252.0,
+          "rollout_travel_distance_m_mean": 4382.842712
+        },
+        {
+          "objective_rank": 2,
+          "dense_objective_rank": 2,
+          "candidate_id": "cand_ea19a7874f69ee2d",
+          "category": "ANCHOR_NEAREST_FEASIBLE",
+          "secondary_categories": [
+            "HEURISTIC_BEAM"
+          ],
+          "assignments_count": 7,
+          "is_mandatory_anchor": true,
+          "mandatory_anchor_roles": [
+            "nearest_feasible"
+          ],
+          "empirical_relation": "IDENTICAL_TO_BASELINE",
+          "deciding_tier": null,
+          "deciding_metric": null,
+          "newly_exposed_criticality_sum_mean": null,
+          "rollout_new_ignited_area_ha_mean": 177.0,
+          "non_containment_rate": 1.0,
+          "restricted_containment_time_minutes_mean": 40.0,
+          "final_active_burning_area_ha_mean": 177.0,
+          "rollout_capacity_consumed_units_mean": 252.0,
+          "rollout_travel_distance_m_mean": 4441.421356
+        },
+        {
+          "objective_rank": 3,
+          "dense_objective_rank": 3,
+          "candidate_id": "cand_a6858392a5081810",
+          "category": "GREEDY_PRIORITY_VARIANT",
+          "secondary_categories": [
+            "GREEDY_PRIORITY_VARIANT",
+            "HEURISTIC_BEAM"
+          ],
+          "assignments_count": 7,
+          "is_mandatory_anchor": false,
+          "mandatory_anchor_roles": [],
+          "empirical_relation": "DETERMINISTIC_STRICTLY_WORSE",
+          "deciding_tier": "fire_spread",
+          "deciding_metric": "new_ignited_area_ha",
+          "newly_exposed_criticality_sum_mean": null,
+          "rollout_new_ignited_area_ha_mean": 180.0,
+          "non_containment_rate": 1.0,
+          "restricted_containment_time_minutes_mean": 40.0,
+          "final_active_burning_area_ha_mean": 179.0,
+          "rollout_capacity_consumed_units_mean": 251.999999,
+          "rollout_travel_distance_m_mean": 4907.106781
+        },
+        {
+          "objective_rank": 4,
+          "dense_objective_rank": 4,
+          "candidate_id": "cand_f8ff7d662a293fec",
+          "category": "RESERVE_HOLD_IDLE_VARIANT",
+          "secondary_categories": [],
+          "assignments_count": 6,
+          "is_mandatory_anchor": false,
+          "mandatory_anchor_roles": [],
+          "empirical_relation": "DETERMINISTIC_STRICTLY_WORSE",
+          "deciding_tier": "fire_spread",
+          "deciding_metric": "new_ignited_area_ha",
+          "newly_exposed_criticality_sum_mean": null,
+          "rollout_new_ignited_area_ha_mean": 180.0,
+          "non_containment_rate": 1.0,
+          "restricted_containment_time_minutes_mean": 40.0,
+          "final_active_burning_area_ha_mean": 179.0,
+          "rollout_capacity_consumed_units_mean": 252.0,
+          "rollout_travel_distance_m_mean": 4341.421356
+        },
+        {
+          "objective_rank": 5,
+          "dense_objective_rank": 5,
+          "candidate_id": "cand_eef99b4987baf8ae",
+          "category": "COOPERATIVE_COALITION",
+          "secondary_categories": [
+            "COOPERATIVE_COALITION"
+          ],
+          "assignments_count": 7,
+          "is_mandatory_anchor": false,
+          "mandatory_anchor_roles": [],
+          "empirical_relation": "DETERMINISTIC_STRICTLY_WORSE",
+          "deciding_tier": "fire_spread",
+          "deciding_metric": "new_ignited_area_ha",
+          "newly_exposed_criticality_sum_mean": null,
+          "rollout_new_ignited_area_ha_mean": 183.0,
+          "non_containment_rate": 1.0,
+          "restricted_containment_time_minutes_mean": 40.0,
+          "final_active_burning_area_ha_mean": 183.0,
+          "rollout_capacity_consumed_units_mean": 234.0,
+          "rollout_travel_distance_m_mean": 5148.528137
+        }
+      ],
+      "timing": {
+        "warmup_runs": 1,
+        "sample_count": 3,
+        "min_ms": 3.4729,
+        "median_ms": 3.8062,
+        "max_ms": 4.2659,
+        "mean_ms": 3.8483,
+        "samples_ms": [
+          4.2659,
+          3.8062,
+          3.4729
+        ]
+      }
+    },
+    {
+      "benchmark_id": "rank_coop_2u_det",
+      "evaluation_benchmark_id": "eval_coop_2u_det",
+      "spread_model_name": "reduced_order_physics_mtt",
+      "spread_model_crn_mode": "DETERMINISTIC_PHYSICS_NO_RNG",
+      "ranking_config": {
+        "require_complete_batch": true,
+        "alpha": 0.05,
+        "float_tol": 1e-09,
+        "exact_enumeration_max_n": 16,
+        "monte_carlo_draws": 49999,
+        "monte_carlo_master_seed": 0,
+        "include_asset_tier": null,
+        "include_cost_tier": null,
+        "allow_exploratory_asset_catalogue_mismatch": false
+      },
+      "effective_asset_tier_enabled": false,
+      "effective_cost_tier_enabled": true,
+      "tier_ablation_override_active": false,
+      "batch_completeness": "COMPLETE",
+      "batch_incompleteness_reasons": [],
+      "inference_applicability": "NOT_APPLICABLE_DETERMINISTIC",
+      "confirmatory_inference": "SUPPRESSED",
+      "confirmatory_suppression_reasons": [
+        "INFERENCE_NOT_APPLICABLE"
+      ],
+      "official_ranking_eligible": true,
+      "official_ineligibility_reasons": [],
+      "official_winner_candidate_id": "cand_957ddd0feea23fe6",
+      "winner_resolved_from_objective_tie": false,
+      "best_objective_candidate_ids": [
+        "cand_957ddd0feea23fe6"
+      ],
+      "mandatory_anchor_candidate_ids": {
+        "no_new_dispatch": "cand_2e38e77b22c314a4",
+        "nearest_feasible": "cand_957ddd0feea23fe6"
+      },
+      "evaluated_candidates_count": 7,
+      "excluded_candidates_count": 0,
+      "prespecified_family_cardinality": null,
+      "confirmatory_family_cardinality": null,
+      "monte_carlo_hypothesis_count": 0,
+      "min_observed_pmin_display": null,
+      "any_raw_alpha_attainable": false,
+      "any_holm_step1_alpha_attainable": false,
+      "holm_rejected_null_count": 0,
+      "holm_rejected_hypotheses": [],
+      "operational_validation_status": "NOT_VALIDATED_AGAINST_OBSERVED_WILDFIRE_OUTCOMES",
+      "operational_certification": false,
+      "top_ranked_candidates": [
+        {
+          "objective_rank": 1,
+          "dense_objective_rank": 1,
+          "candidate_id": "cand_957ddd0feea23fe6",
+          "category": "ANCHOR_NEAREST_FEASIBLE",
+          "secondary_categories": [
+            "COOPERATIVE_COALITION"
+          ],
+          "assignments_count": 2,
+          "is_mandatory_anchor": true,
+          "mandatory_anchor_roles": [
+            "nearest_feasible"
+          ],
+          "empirical_relation": "IDENTICAL_TO_BASELINE",
+          "deciding_tier": null,
+          "deciding_metric": null,
+          "newly_exposed_criticality_sum_mean": null,
+          "rollout_new_ignited_area_ha_mean": 0.0,
+          "non_containment_rate": 0.0,
+          "restricted_containment_time_minutes_mean": 10.0,
+          "final_active_burning_area_ha_mean": 0.0,
+          "rollout_capacity_consumed_units_mean": 18.0,
+          "rollout_travel_distance_m_mean": 0.0
+        },
+        {
+          "objective_rank": 2,
+          "dense_objective_rank": 2,
+          "candidate_id": "cand_ef3cbf3a1906a469",
+          "category": "ALTERNATIVE_ENGAGEMENT_CELL",
+          "secondary_categories": [
+            "COOPERATIVE_COALITION"
+          ],
+          "assignments_count": 2,
+          "is_mandatory_anchor": false,
+          "mandatory_anchor_roles": [],
+          "empirical_relation": "DETERMINISTIC_STRICTLY_WORSE",
+          "deciding_tier": "operational_costs",
+          "deciding_metric": "travel_distance_m",
+          "newly_exposed_criticality_sum_mean": null,
+          "rollout_new_ignited_area_ha_mean": 0.0,
+          "non_containment_rate": 0.0,
+          "restricted_containment_time_minutes_mean": 10.0,
+          "final_active_burning_area_ha_mean": 0.0,
+          "rollout_capacity_consumed_units_mean": 18.0,
+          "rollout_travel_distance_m_mean": 100.0
+        },
+        {
+          "objective_rank": 3,
+          "dense_objective_rank": 3,
+          "candidate_id": "cand_2e38e77b22c314a4",
+          "category": "ANCHOR_NO_NEW_DISPATCH",
+          "secondary_categories": [
+            "EXACT_ENUMERATED"
+          ],
+          "assignments_count": 0,
+          "is_mandatory_anchor": true,
+          "mandatory_anchor_roles": [
+            "no_new_dispatch"
+          ],
+          "empirical_relation": "DETERMINISTIC_STRICTLY_WORSE",
+          "deciding_tier": "containment",
+          "deciding_metric": "restricted_containment_time_minutes",
+          "newly_exposed_criticality_sum_mean": null,
+          "rollout_new_ignited_area_ha_mean": 0.0,
+          "non_containment_rate": 0.0,
+          "restricted_containment_time_minutes_mean": 20.0,
+          "final_active_burning_area_ha_mean": 0.0,
+          "rollout_capacity_consumed_units_mean": 4.000001,
+          "rollout_travel_distance_m_mean": 0.0
+        },
+        {
+          "objective_rank": 4,
+          "dense_objective_rank": 4,
+          "candidate_id": "cand_3d4731740eec0294",
+          "category": "ALTERNATIVE_ENGAGEMENT_CELL",
+          "secondary_categories": [],
+          "assignments_count": 1,
+          "is_mandatory_anchor": false,
+          "mandatory_anchor_roles": [],
+          "empirical_relation": "DETERMINISTIC_STRICTLY_WORSE",
+          "deciding_tier": "containment",
+          "deciding_metric": "restricted_containment_time_minutes",
+          "newly_exposed_criticality_sum_mean": null,
+          "rollout_new_ignited_area_ha_mean": 0.0,
+          "non_containment_rate": 0.0,
+          "restricted_containment_time_minutes_mean": 20.0,
+          "final_active_burning_area_ha_mean": 0.0,
+          "rollout_capacity_consumed_units_mean": 13.833334,
+          "rollout_travel_distance_m_mean": 100.0
+        },
+        {
+          "objective_rank": 4,
+          "dense_objective_rank": 4,
+          "candidate_id": "cand_0ef04ea236d4c3a0",
+          "category": "ALTERNATIVE_ENGAGEMENT_CELL",
+          "secondary_categories": [],
+          "assignments_count": 1,
+          "is_mandatory_anchor": false,
+          "mandatory_anchor_roles": [],
+          "empirical_relation": "DETERMINISTIC_STRICTLY_WORSE",
+          "deciding_tier": "containment",
+          "deciding_metric": "restricted_containment_time_minutes",
+          "newly_exposed_criticality_sum_mean": null,
+          "rollout_new_ignited_area_ha_mean": 0.0,
+          "non_containment_rate": 0.0,
+          "restricted_containment_time_minutes_mean": 20.0,
+          "final_active_burning_area_ha_mean": 0.0,
+          "rollout_capacity_consumed_units_mean": 13.833334,
+          "rollout_travel_distance_m_mean": 100.0
+        }
+      ],
+      "timing": {
+        "warmup_runs": 1,
+        "sample_count": 3,
+        "min_ms": 3.7363,
+        "median_ms": 3.8477,
+        "max_ms": 3.8858,
+        "mean_ms": 3.8233,
+        "samples_ms": [
+          3.8477,
+          3.8858,
+          3.7363
+        ]
+      }
+    },
+    {
+      "benchmark_id": "rank_water_barrier_det",
+      "evaluation_benchmark_id": "eval_water_barrier_det",
+      "spread_model_name": "reduced_order_physics_mtt",
+      "spread_model_crn_mode": "DETERMINISTIC_PHYSICS_NO_RNG",
+      "ranking_config": {
+        "require_complete_batch": true,
+        "alpha": 0.05,
+        "float_tol": 1e-09,
+        "exact_enumeration_max_n": 16,
+        "monte_carlo_draws": 49999,
+        "monte_carlo_master_seed": 0,
+        "include_asset_tier": null,
+        "include_cost_tier": null,
+        "allow_exploratory_asset_catalogue_mismatch": false
+      },
+      "effective_asset_tier_enabled": false,
+      "effective_cost_tier_enabled": true,
+      "tier_ablation_override_active": false,
+      "batch_completeness": "COMPLETE",
+      "batch_incompleteness_reasons": [],
+      "inference_applicability": "NOT_APPLICABLE_DETERMINISTIC",
+      "confirmatory_inference": "SUPPRESSED",
+      "confirmatory_suppression_reasons": [
+        "INFERENCE_NOT_APPLICABLE"
+      ],
+      "official_ranking_eligible": true,
+      "official_ineligibility_reasons": [],
+      "official_winner_candidate_id": "cand_2e38e77b22c314a4",
+      "winner_resolved_from_objective_tie": false,
+      "best_objective_candidate_ids": [
+        "cand_2e38e77b22c314a4"
+      ],
+      "mandatory_anchor_candidate_ids": {
+        "no_new_dispatch": "cand_2e38e77b22c314a4",
+        "nearest_feasible": "cand_2e38e77b22c314a4"
+      },
+      "evaluated_candidates_count": 1,
+      "excluded_candidates_count": 0,
+      "prespecified_family_cardinality": null,
+      "confirmatory_family_cardinality": null,
+      "monte_carlo_hypothesis_count": 0,
+      "min_observed_pmin_display": null,
+      "any_raw_alpha_attainable": false,
+      "any_holm_step1_alpha_attainable": false,
+      "holm_rejected_null_count": 0,
+      "holm_rejected_hypotheses": [],
+      "operational_validation_status": "NOT_VALIDATED_AGAINST_OBSERVED_WILDFIRE_OUTCOMES",
+      "operational_certification": false,
+      "top_ranked_candidates": [
+        {
+          "objective_rank": 1,
+          "dense_objective_rank": 1,
+          "candidate_id": "cand_2e38e77b22c314a4",
+          "category": "ANCHOR_NO_NEW_DISPATCH",
+          "secondary_categories": [
+            "ANCHOR_NEAREST_FEASIBLE"
+          ],
+          "assignments_count": 0,
+          "is_mandatory_anchor": true,
+          "mandatory_anchor_roles": [
+            "nearest_feasible",
+            "no_new_dispatch"
+          ],
+          "empirical_relation": "IDENTICAL_TO_BASELINE",
+          "deciding_tier": null,
+          "deciding_metric": null,
+          "newly_exposed_criticality_sum_mean": null,
+          "rollout_new_ignited_area_ha_mean": 8.0,
+          "non_containment_rate": 1.0,
+          "restricted_containment_time_minutes_mean": 40.0,
+          "final_active_burning_area_ha_mean": 8.0,
+          "rollout_capacity_consumed_units_mean": 0.0,
+          "rollout_travel_distance_m_mean": 0.0
+        }
+      ],
+      "timing": {
+        "warmup_runs": 1,
+        "sample_count": 3,
+        "min_ms": 0.2757,
+        "median_ms": 0.2848,
+        "max_ms": 0.2872,
+        "mean_ms": 0.2826,
+        "samples_ms": [
+          0.2872,
+          0.2848,
+          0.2757
+        ]
+      }
+    },
+    {
+      "benchmark_id": "rank_dev64_s04_stoch_r1",
+      "evaluation_benchmark_id": "eval_dev64_s04_stoch_r1",
+      "spread_model_name": "stochastic_8_neighbor_baseline",
+      "spread_model_crn_mode": "VERIFIED_CELLWISE_STEP_INDEXED_CRN",
+      "ranking_config": {
+        "require_complete_batch": true,
+        "alpha": 0.05,
+        "float_tol": 1e-09,
+        "exact_enumeration_max_n": 16,
+        "monte_carlo_draws": 49999,
+        "monte_carlo_master_seed": 0,
+        "include_asset_tier": null,
+        "include_cost_tier": null,
+        "allow_exploratory_asset_catalogue_mismatch": false
+      },
+      "effective_asset_tier_enabled": false,
+      "effective_cost_tier_enabled": true,
+      "tier_ablation_override_active": false,
+      "batch_completeness": "COMPLETE",
+      "batch_incompleteness_reasons": [],
+      "inference_applicability": "NOT_APPLICABLE_SINGLE_SEED",
+      "confirmatory_inference": "SUPPRESSED",
+      "confirmatory_suppression_reasons": [
+        "INFERENCE_NOT_APPLICABLE"
+      ],
+      "official_ranking_eligible": true,
+      "official_ineligibility_reasons": [],
+      "official_winner_candidate_id": "cand_8a3958009a4c4d7c",
+      "winner_resolved_from_objective_tie": false,
+      "best_objective_candidate_ids": [
+        "cand_8a3958009a4c4d7c"
+      ],
+      "mandatory_anchor_candidate_ids": {
+        "no_new_dispatch": "cand_2e38e77b22c314a4",
+        "nearest_feasible": "cand_581ca782df21d0f1"
+      },
+      "evaluated_candidates_count": 6,
+      "excluded_candidates_count": 0,
+      "prespecified_family_cardinality": null,
+      "confirmatory_family_cardinality": null,
+      "monte_carlo_hypothesis_count": 0,
+      "min_observed_pmin_display": null,
+      "any_raw_alpha_attainable": false,
+      "any_holm_step1_alpha_attainable": false,
+      "holm_rejected_null_count": 0,
+      "holm_rejected_hypotheses": [],
+      "operational_validation_status": "NOT_VALIDATED_AGAINST_OBSERVED_WILDFIRE_OUTCOMES",
+      "operational_certification": false,
+      "top_ranked_candidates": [
+        {
+          "objective_rank": 1,
+          "dense_objective_rank": 1,
+          "candidate_id": "cand_8a3958009a4c4d7c",
+          "category": "COOPERATIVE_COALITION",
+          "secondary_categories": [
+            "COOPERATIVE_COALITION"
+          ],
+          "assignments_count": 2,
+          "is_mandatory_anchor": false,
+          "mandatory_anchor_roles": [],
+          "empirical_relation": "STOCHASTIC_EMPIRICAL_MEAN_BETTER",
+          "deciding_tier": "fire_spread",
+          "deciding_metric": "new_ignited_area_ha",
+          "newly_exposed_criticality_sum_mean": null,
+          "rollout_new_ignited_area_ha_mean": 115.0,
+          "non_containment_rate": 1.0,
+          "restricted_containment_time_minutes_mean": 60.0,
+          "final_active_burning_area_ha_mean": 69.0,
+          "rollout_capacity_consumed_units_mean": 39.660018,
+          "rollout_travel_distance_m_mean": 5162.7417
+        },
+        {
+          "objective_rank": 2,
+          "dense_objective_rank": 2,
+          "candidate_id": "cand_2e38e77b22c314a4",
+          "category": "ANCHOR_NO_NEW_DISPATCH",
+          "secondary_categories": [
+            "EXACT_ENUMERATED"
+          ],
+          "assignments_count": 0,
+          "is_mandatory_anchor": true,
+          "mandatory_anchor_roles": [
+            "no_new_dispatch"
+          ],
+          "empirical_relation": "STOCHASTIC_EMPIRICAL_MEAN_BETTER",
+          "deciding_tier": "operational_costs",
+          "deciding_metric": "capacity_consumed_units",
+          "newly_exposed_criticality_sum_mean": null,
+          "rollout_new_ignited_area_ha_mean": 116.0,
+          "non_containment_rate": 1.0,
+          "restricted_containment_time_minutes_mean": 60.0,
+          "final_active_burning_area_ha_mean": 69.0,
+          "rollout_capacity_consumed_units_mean": 26.665229,
+          "rollout_travel_distance_m_mean": 4804.163056
+        },
+        {
+          "objective_rank": 3,
+          "dense_objective_rank": 3,
+          "candidate_id": "cand_e3549b3bf2e163b1",
+          "category": "GREEDY_PRIORITY_VARIANT",
+          "secondary_categories": [
+            "RESERVE_HOLD_IDLE_VARIANT"
+          ],
+          "assignments_count": 2,
+          "is_mandatory_anchor": false,
+          "mandatory_anchor_roles": [],
+          "empirical_relation": "STOCHASTIC_EMPIRICAL_MEAN_BETTER",
+          "deciding_tier": "operational_costs",
+          "deciding_metric": "capacity_consumed_units",
+          "newly_exposed_criticality_sum_mean": null,
+          "rollout_new_ignited_area_ha_mean": 116.0,
+          "non_containment_rate": 1.0,
+          "restricted_containment_time_minutes_mean": 60.0,
+          "final_active_burning_area_ha_mean": 69.0,
+          "rollout_capacity_consumed_units_mean": 36.0,
+          "rollout_travel_distance_m_mean": 8122.539674
+        },
+        {
+          "objective_rank": 4,
+          "dense_objective_rank": 4,
+          "candidate_id": "cand_581ca782df21d0f1",
+          "category": "ANCHOR_NEAREST_FEASIBLE",
+          "secondary_categories": [
+            "GREEDY_PRIORITY_VARIANT",
+            "RESERVE_HOLD_IDLE_VARIANT"
+          ],
+          "assignments_count": 2,
+          "is_mandatory_anchor": true,
+          "mandatory_anchor_roles": [
+            "nearest_feasible"
+          ],
+          "empirical_relation": "IDENTICAL_TO_BASELINE",
+          "deciding_tier": null,
+          "deciding_metric": null,
+          "newly_exposed_criticality_sum_mean": null,
+          "rollout_new_ignited_area_ha_mean": 116.0,
+          "non_containment_rate": 1.0,
+          "restricted_containment_time_minutes_mean": 60.0,
+          "final_active_burning_area_ha_mean": 69.0,
+          "rollout_capacity_consumed_units_mean": 39.776114,
+          "rollout_travel_distance_m_mean": 4804.163056
+        },
+        {
+          "objective_rank": 5,
+          "dense_objective_rank": 5,
+          "candidate_id": "cand_fe4471f912d3214b",
+          "category": "ALTERNATIVE_ENGAGEMENT_CELL",
+          "secondary_categories": [
+            "ALTERNATIVE_ENGAGEMENT_CELL"
+          ],
+          "assignments_count": 2,
+          "is_mandatory_anchor": false,
+          "mandatory_anchor_roles": [],
+          "empirical_relation": "STOCHASTIC_EMPIRICAL_MEAN_WORSE",
+          "deciding_tier": "operational_costs",
+          "deciding_metric": "travel_distance_m",
+          "newly_exposed_criticality_sum_mean": null,
+          "rollout_new_ignited_area_ha_mean": 116.0,
+          "non_containment_rate": 1.0,
+          "restricted_containment_time_minutes_mean": 60.0,
+          "final_active_burning_area_ha_mean": 69.0,
+          "rollout_capacity_consumed_units_mean": 39.776114,
+          "rollout_travel_distance_m_mean": 4845.584412
+        }
+      ],
+      "timing": {
+        "warmup_runs": 1,
+        "sample_count": 3,
+        "min_ms": 2.9231,
+        "median_ms": 2.9411,
+        "max_ms": 3.3512,
+        "mean_ms": 3.0718,
+        "samples_ms": [
+          2.9231,
+          2.9411,
+          3.3512
+        ]
+      }
+    },
+    {
+      "benchmark_id": "rank_dev64_s04_stoch_r4_exact",
+      "evaluation_benchmark_id": "eval_dev64_s04_stoch_r4",
+      "spread_model_name": "stochastic_8_neighbor_baseline",
+      "spread_model_crn_mode": "VERIFIED_CELLWISE_STEP_INDEXED_CRN",
+      "ranking_config": {
+        "require_complete_batch": true,
+        "alpha": 0.05,
+        "float_tol": 1e-09,
+        "exact_enumeration_max_n": 16,
+        "monte_carlo_draws": 49999,
+        "monte_carlo_master_seed": 0,
+        "include_asset_tier": null,
+        "include_cost_tier": null,
+        "allow_exploratory_asset_catalogue_mismatch": false
+      },
+      "effective_asset_tier_enabled": false,
+      "effective_cost_tier_enabled": true,
+      "tier_ablation_override_active": false,
+      "batch_completeness": "COMPLETE",
+      "batch_incompleteness_reasons": [],
+      "inference_applicability": "APPLICABLE_STOCHASTIC_MULTI_SEED",
+      "confirmatory_inference": "ENABLED",
+      "confirmatory_suppression_reasons": [],
+      "official_ranking_eligible": true,
+      "official_ineligibility_reasons": [],
+      "official_winner_candidate_id": "cand_8a3958009a4c4d7c",
+      "winner_resolved_from_objective_tie": false,
+      "best_objective_candidate_ids": [
+        "cand_8a3958009a4c4d7c"
+      ],
+      "mandatory_anchor_candidate_ids": {
+        "no_new_dispatch": "cand_2e38e77b22c314a4",
+        "nearest_feasible": "cand_581ca782df21d0f1"
+      },
+      "evaluated_candidates_count": 6,
+      "excluded_candidates_count": 0,
+      "prespecified_family_cardinality": 30,
+      "confirmatory_family_cardinality": 30,
+      "monte_carlo_hypothesis_count": 0,
+      "min_observed_pmin_display": 0.125,
+      "any_raw_alpha_attainable": false,
+      "any_holm_step1_alpha_attainable": false,
+      "holm_rejected_null_count": 0,
+      "holm_rejected_hypotheses": [],
+      "operational_validation_status": "NOT_VALIDATED_AGAINST_OBSERVED_WILDFIRE_OUTCOMES",
+      "operational_certification": false,
+      "top_ranked_candidates": [
+        {
+          "objective_rank": 1,
+          "dense_objective_rank": 1,
+          "candidate_id": "cand_8a3958009a4c4d7c",
+          "category": "COOPERATIVE_COALITION",
+          "secondary_categories": [
+            "COOPERATIVE_COALITION"
+          ],
+          "assignments_count": 2,
+          "is_mandatory_anchor": false,
+          "mandatory_anchor_roles": [],
+          "empirical_relation": "STOCHASTIC_EMPIRICAL_MEAN_BETTER",
+          "deciding_tier": "fire_spread",
+          "deciding_metric": "new_ignited_area_ha",
+          "newly_exposed_criticality_sum_mean": null,
+          "rollout_new_ignited_area_ha_mean": 103.5,
+          "non_containment_rate": 1.0,
+          "restricted_containment_time_minutes_mean": 60.0,
+          "final_active_burning_area_ha_mean": 66.25,
+          "rollout_capacity_consumed_units_mean": 41.706076,
+          "rollout_travel_distance_m_mean": 5187.7417
+        },
+        {
+          "objective_rank": 2,
+          "dense_objective_rank": 2,
+          "candidate_id": "cand_90f71114051fcefb",
+          "category": "RESERVE_HOLD_IDLE_VARIANT",
+          "secondary_categories": [],
+          "assignments_count": 2,
+          "is_mandatory_anchor": false,
+          "mandatory_anchor_roles": [],
+          "empirical_relation": "STOCHASTIC_EMPIRICAL_MEAN_BETTER",
+          "deciding_tier": "operational_costs",
+          "deciding_metric": "capacity_consumed_units",
+          "newly_exposed_criticality_sum_mean": null,
+          "rollout_new_ignited_area_ha_mean": 107.0,
+          "non_containment_rate": 1.0,
+          "restricted_containment_time_minutes_mean": 60.0,
+          "final_active_burning_area_ha_mean": 69.25,
+          "rollout_capacity_consumed_units_mean": 41.996076,
+          "rollout_travel_distance_m_mean": 5080.20382
+        },
+        {
+          "objective_rank": 3,
+          "dense_objective_rank": 3,
+          "candidate_id": "cand_581ca782df21d0f1",
+          "category": "ANCHOR_NEAREST_FEASIBLE",
+          "secondary_categories": [
+            "GREEDY_PRIORITY_VARIANT",
+            "RESERVE_HOLD_IDLE_VARIANT"
+          ],
+          "assignments_count": 2,
+          "is_mandatory_anchor": true,
+          "mandatory_anchor_roles": [
+            "nearest_feasible"
+          ],
+          "empirical_relation": "IDENTICAL_TO_BASELINE",
+          "deciding_tier": null,
+          "deciding_metric": null,
+          "newly_exposed_criticality_sum_mean": null,
+          "rollout_new_ignited_area_ha_mean": 107.0,
+          "non_containment_rate": 1.0,
+          "restricted_containment_time_minutes_mean": 60.0,
+          "final_active_burning_area_ha_mean": 69.25,
+          "rollout_capacity_consumed_units_mean": 45.186179,
+          "rollout_travel_distance_m_mean": 4960.229073
+        },
+        {
+          "objective_rank": 4,
+          "dense_objective_rank": 4,
+          "candidate_id": "cand_fe4471f912d3214b",
+          "category": "ALTERNATIVE_ENGAGEMENT_CELL",
+          "secondary_categories": [
+            "ALTERNATIVE_ENGAGEMENT_CELL"
+          ],
+          "assignments_count": 2,
+          "is_mandatory_anchor": false,
+          "mandatory_anchor_roles": [],
+          "empirical_relation": "STOCHASTIC_EMPIRICAL_MEAN_WORSE",
+          "deciding_tier": "operational_costs",
+          "deciding_metric": "capacity_consumed_units",
+          "newly_exposed_criticality_sum_mean": null,
+          "rollout_new_ignited_area_ha_mean": 107.0,
+          "non_containment_rate": 1.0,
+          "restricted_containment_time_minutes_mean": 60.0,
+          "final_active_burning_area_ha_mean": 69.25,
+          "rollout_capacity_consumed_units_mean": 45.186179,
+          "rollout_travel_distance_m_mean": 4991.29509
+        },
+        {
+          "objective_rank": 5,
+          "dense_objective_rank": 5,
+          "candidate_id": "cand_e3549b3bf2e163b1",
+          "category": "GREEDY_PRIORITY_VARIANT",
+          "secondary_categories": [
+            "RESERVE_HOLD_IDLE_VARIANT"
+          ],
+          "assignments_count": 2,
+          "is_mandatory_anchor": false,
+          "mandatory_anchor_roles": [],
+          "empirical_relation": "STOCHASTIC_EMPIRICAL_MEAN_WORSE",
+          "deciding_tier": "fire_spread",
+          "deciding_metric": "new_ignited_area_ha",
+          "newly_exposed_criticality_sum_mean": null,
+          "rollout_new_ignited_area_ha_mean": 115.75,
+          "non_containment_rate": 1.0,
+          "restricted_containment_time_minutes_mean": 60.0,
+          "final_active_burning_area_ha_mean": 75.5,
+          "rollout_capacity_consumed_units_mean": 32.809897,
+          "rollout_travel_distance_m_mean": 8232.895014
+        }
+      ],
+      "timing": {
+        "warmup_runs": 1,
+        "sample_count": 3,
+        "min_ms": 8.246,
+        "median_ms": 8.4422,
+        "max_ms": 9.2306,
+        "mean_ms": 8.6396,
+        "samples_ms": [
+          9.2306,
+          8.246,
+          8.4422
+        ]
+      }
+    },
+    {
+      "benchmark_id": "rank_dev64_s04_stoch_r4_mc_suppressed",
+      "evaluation_benchmark_id": "eval_dev64_s04_stoch_r4",
+      "spread_model_name": "stochastic_8_neighbor_baseline",
+      "spread_model_crn_mode": "VERIFIED_CELLWISE_STEP_INDEXED_CRN",
+      "ranking_config": {
+        "require_complete_batch": true,
+        "alpha": 0.05,
+        "float_tol": 1e-09,
+        "exact_enumeration_max_n": 2,
+        "monte_carlo_draws": 999,
+        "monte_carlo_master_seed": 0,
+        "include_asset_tier": null,
+        "include_cost_tier": null,
+        "allow_exploratory_asset_catalogue_mismatch": false
+      },
+      "effective_asset_tier_enabled": false,
+      "effective_cost_tier_enabled": true,
+      "tier_ablation_override_active": false,
+      "batch_completeness": "COMPLETE",
+      "batch_incompleteness_reasons": [],
+      "inference_applicability": "APPLICABLE_STOCHASTIC_MULTI_SEED",
+      "confirmatory_inference": "SUPPRESSED",
+      "confirmatory_suppression_reasons": [
+        "MONTE_CARLO_REQUIRED_FOR_HYPOTHESIS"
+      ],
+      "official_ranking_eligible": true,
+      "official_ineligibility_reasons": [],
+      "official_winner_candidate_id": "cand_8a3958009a4c4d7c",
+      "winner_resolved_from_objective_tie": false,
+      "best_objective_candidate_ids": [
+        "cand_8a3958009a4c4d7c"
+      ],
+      "mandatory_anchor_candidate_ids": {
+        "no_new_dispatch": "cand_2e38e77b22c314a4",
+        "nearest_feasible": "cand_581ca782df21d0f1"
+      },
+      "evaluated_candidates_count": 6,
+      "excluded_candidates_count": 0,
+      "prespecified_family_cardinality": 30,
+      "confirmatory_family_cardinality": null,
+      "monte_carlo_hypothesis_count": 11,
+      "min_observed_pmin_display": 0.125,
+      "any_raw_alpha_attainable": false,
+      "any_holm_step1_alpha_attainable": false,
+      "holm_rejected_null_count": 0,
+      "holm_rejected_hypotheses": [],
+      "operational_validation_status": "NOT_VALIDATED_AGAINST_OBSERVED_WILDFIRE_OUTCOMES",
+      "operational_certification": false,
+      "top_ranked_candidates": [
+        {
+          "objective_rank": 1,
+          "dense_objective_rank": 1,
+          "candidate_id": "cand_8a3958009a4c4d7c",
+          "category": "COOPERATIVE_COALITION",
+          "secondary_categories": [
+            "COOPERATIVE_COALITION"
+          ],
+          "assignments_count": 2,
+          "is_mandatory_anchor": false,
+          "mandatory_anchor_roles": [],
+          "empirical_relation": "STOCHASTIC_EMPIRICAL_MEAN_BETTER",
+          "deciding_tier": "fire_spread",
+          "deciding_metric": "new_ignited_area_ha",
+          "newly_exposed_criticality_sum_mean": null,
+          "rollout_new_ignited_area_ha_mean": 103.5,
+          "non_containment_rate": 1.0,
+          "restricted_containment_time_minutes_mean": 60.0,
+          "final_active_burning_area_ha_mean": 66.25,
+          "rollout_capacity_consumed_units_mean": 41.706076,
+          "rollout_travel_distance_m_mean": 5187.7417
+        },
+        {
+          "objective_rank": 2,
+          "dense_objective_rank": 2,
+          "candidate_id": "cand_90f71114051fcefb",
+          "category": "RESERVE_HOLD_IDLE_VARIANT",
+          "secondary_categories": [],
+          "assignments_count": 2,
+          "is_mandatory_anchor": false,
+          "mandatory_anchor_roles": [],
+          "empirical_relation": "STOCHASTIC_EMPIRICAL_MEAN_BETTER",
+          "deciding_tier": "operational_costs",
+          "deciding_metric": "capacity_consumed_units",
+          "newly_exposed_criticality_sum_mean": null,
+          "rollout_new_ignited_area_ha_mean": 107.0,
+          "non_containment_rate": 1.0,
+          "restricted_containment_time_minutes_mean": 60.0,
+          "final_active_burning_area_ha_mean": 69.25,
+          "rollout_capacity_consumed_units_mean": 41.996076,
+          "rollout_travel_distance_m_mean": 5080.20382
+        },
+        {
+          "objective_rank": 3,
+          "dense_objective_rank": 3,
+          "candidate_id": "cand_581ca782df21d0f1",
+          "category": "ANCHOR_NEAREST_FEASIBLE",
+          "secondary_categories": [
+            "GREEDY_PRIORITY_VARIANT",
+            "RESERVE_HOLD_IDLE_VARIANT"
+          ],
+          "assignments_count": 2,
+          "is_mandatory_anchor": true,
+          "mandatory_anchor_roles": [
+            "nearest_feasible"
+          ],
+          "empirical_relation": "IDENTICAL_TO_BASELINE",
+          "deciding_tier": null,
+          "deciding_metric": null,
+          "newly_exposed_criticality_sum_mean": null,
+          "rollout_new_ignited_area_ha_mean": 107.0,
+          "non_containment_rate": 1.0,
+          "restricted_containment_time_minutes_mean": 60.0,
+          "final_active_burning_area_ha_mean": 69.25,
+          "rollout_capacity_consumed_units_mean": 45.186179,
+          "rollout_travel_distance_m_mean": 4960.229073
+        },
+        {
+          "objective_rank": 4,
+          "dense_objective_rank": 4,
+          "candidate_id": "cand_fe4471f912d3214b",
+          "category": "ALTERNATIVE_ENGAGEMENT_CELL",
+          "secondary_categories": [
+            "ALTERNATIVE_ENGAGEMENT_CELL"
+          ],
+          "assignments_count": 2,
+          "is_mandatory_anchor": false,
+          "mandatory_anchor_roles": [],
+          "empirical_relation": "STOCHASTIC_EMPIRICAL_MEAN_WORSE",
+          "deciding_tier": "operational_costs",
+          "deciding_metric": "capacity_consumed_units",
+          "newly_exposed_criticality_sum_mean": null,
+          "rollout_new_ignited_area_ha_mean": 107.0,
+          "non_containment_rate": 1.0,
+          "restricted_containment_time_minutes_mean": 60.0,
+          "final_active_burning_area_ha_mean": 69.25,
+          "rollout_capacity_consumed_units_mean": 45.186179,
+          "rollout_travel_distance_m_mean": 4991.29509
+        },
+        {
+          "objective_rank": 5,
+          "dense_objective_rank": 5,
+          "candidate_id": "cand_e3549b3bf2e163b1",
+          "category": "GREEDY_PRIORITY_VARIANT",
+          "secondary_categories": [
+            "RESERVE_HOLD_IDLE_VARIANT"
+          ],
+          "assignments_count": 2,
+          "is_mandatory_anchor": false,
+          "mandatory_anchor_roles": [],
+          "empirical_relation": "STOCHASTIC_EMPIRICAL_MEAN_WORSE",
+          "deciding_tier": "fire_spread",
+          "deciding_metric": "new_ignited_area_ha",
+          "newly_exposed_criticality_sum_mean": null,
+          "rollout_new_ignited_area_ha_mean": 115.75,
+          "non_containment_rate": 1.0,
+          "restricted_containment_time_minutes_mean": 60.0,
+          "final_active_burning_area_ha_mean": 75.5,
+          "rollout_capacity_consumed_units_mean": 32.809897,
+          "rollout_travel_distance_m_mean": 8232.895014
+        }
+      ],
+      "timing": {
+        "warmup_runs": 1,
+        "sample_count": 3,
+        "min_ms": 9.8835,
+        "median_ms": 10.8812,
+        "max_ms": 10.9626,
+        "mean_ms": 10.5758,
+        "samples_ms": [
+          10.9626,
+          10.8812,
+          9.8835
+        ]
+      }
+    },
+    {
+      "benchmark_id": "rank_dev64_s04_stoch_r8_exact",
+      "evaluation_benchmark_id": "eval_dev64_s04_stoch_r8",
+      "spread_model_name": "stochastic_8_neighbor_baseline",
+      "spread_model_crn_mode": "VERIFIED_CELLWISE_STEP_INDEXED_CRN",
+      "ranking_config": {
+        "require_complete_batch": true,
+        "alpha": 0.05,
+        "float_tol": 1e-09,
+        "exact_enumeration_max_n": 16,
+        "monte_carlo_draws": 49999,
+        "monte_carlo_master_seed": 0,
+        "include_asset_tier": null,
+        "include_cost_tier": null,
+        "allow_exploratory_asset_catalogue_mismatch": false
+      },
+      "effective_asset_tier_enabled": false,
+      "effective_cost_tier_enabled": true,
+      "tier_ablation_override_active": false,
+      "batch_completeness": "COMPLETE",
+      "batch_incompleteness_reasons": [],
+      "inference_applicability": "APPLICABLE_STOCHASTIC_MULTI_SEED",
+      "confirmatory_inference": "ENABLED",
+      "confirmatory_suppression_reasons": [],
+      "official_ranking_eligible": true,
+      "official_ineligibility_reasons": [],
+      "official_winner_candidate_id": "cand_8a3958009a4c4d7c",
+      "winner_resolved_from_objective_tie": false,
+      "best_objective_candidate_ids": [
+        "cand_8a3958009a4c4d7c"
+      ],
+      "mandatory_anchor_candidate_ids": {
+        "no_new_dispatch": "cand_2e38e77b22c314a4",
+        "nearest_feasible": "cand_581ca782df21d0f1"
+      },
+      "evaluated_candidates_count": 6,
+      "excluded_candidates_count": 0,
+      "prespecified_family_cardinality": 30,
+      "confirmatory_family_cardinality": 30,
+      "monte_carlo_hypothesis_count": 0,
+      "min_observed_pmin_display": 0.0078125,
+      "any_raw_alpha_attainable": true,
+      "any_holm_step1_alpha_attainable": false,
+      "holm_rejected_null_count": 0,
+      "holm_rejected_hypotheses": [],
+      "operational_validation_status": "NOT_VALIDATED_AGAINST_OBSERVED_WILDFIRE_OUTCOMES",
+      "operational_certification": false,
+      "top_ranked_candidates": [
+        {
+          "objective_rank": 1,
+          "dense_objective_rank": 1,
+          "candidate_id": "cand_8a3958009a4c4d7c",
+          "category": "COOPERATIVE_COALITION",
+          "secondary_categories": [
+            "COOPERATIVE_COALITION"
+          ],
+          "assignments_count": 2,
+          "is_mandatory_anchor": false,
+          "mandatory_anchor_roles": [],
+          "empirical_relation": "STOCHASTIC_EMPIRICAL_MEAN_BETTER",
+          "deciding_tier": "fire_spread",
+          "deciding_metric": "new_ignited_area_ha",
+          "newly_exposed_criticality_sum_mean": null,
+          "rollout_new_ignited_area_ha_mean": 103.5,
+          "non_containment_rate": 1.0,
+          "restricted_containment_time_minutes_mean": 60.0,
+          "final_active_burning_area_ha_mean": 66.25,
+          "rollout_capacity_consumed_units_mean": 42.143213,
+          "rollout_travel_distance_m_mean": 5230.419369
+        },
+        {
+          "objective_rank": 2,
+          "dense_objective_rank": 2,
+          "candidate_id": "cand_90f71114051fcefb",
+          "category": "RESERVE_HOLD_IDLE_VARIANT",
+          "secondary_categories": [],
+          "assignments_count": 2,
+          "is_mandatory_anchor": false,
+          "mandatory_anchor_roles": [],
+          "empirical_relation": "STOCHASTIC_EMPIRICAL_MEAN_BETTER",
+          "deciding_tier": "residual_active_fire",
+          "deciding_metric": "final_active_burning_area_ha",
+          "newly_exposed_criticality_sum_mean": null,
+          "rollout_new_ignited_area_ha_mean": 106.625,
+          "non_containment_rate": 1.0,
+          "restricted_containment_time_minutes_mean": 60.0,
+          "final_active_burning_area_ha_mean": 68.75,
+          "rollout_capacity_consumed_units_mean": 41.695774,
+          "rollout_travel_distance_m_mean": 5170.736829
+        },
+        {
+          "objective_rank": 3,
+          "dense_objective_rank": 3,
+          "candidate_id": "cand_581ca782df21d0f1",
+          "category": "ANCHOR_NEAREST_FEASIBLE",
+          "secondary_categories": [
+            "GREEDY_PRIORITY_VARIANT",
+            "RESERVE_HOLD_IDLE_VARIANT"
+          ],
+          "assignments_count": 2,
+          "is_mandatory_anchor": true,
+          "mandatory_anchor_roles": [
+            "nearest_feasible"
+          ],
+          "empirical_relation": "IDENTICAL_TO_BASELINE",
+          "deciding_tier": null,
+          "deciding_metric": null,
+          "newly_exposed_criticality_sum_mean": null,
+          "rollout_new_ignited_area_ha_mean": 106.625,
+          "non_containment_rate": 1.0,
+          "restricted_containment_time_minutes_mean": 60.0,
+          "final_active_burning_area_ha_mean": 68.875,
+          "rollout_capacity_consumed_units_mean": 43.290826,
+          "rollout_travel_distance_m_mean": 4977.906743
+        },
+        {
+          "objective_rank": 4,
+          "dense_objective_rank": 4,
+          "candidate_id": "cand_fe4471f912d3214b",
+          "category": "ALTERNATIVE_ENGAGEMENT_CELL",
+          "secondary_categories": [
+            "ALTERNATIVE_ENGAGEMENT_CELL"
+          ],
+          "assignments_count": 2,
+          "is_mandatory_anchor": false,
+          "mandatory_anchor_roles": [],
+          "empirical_relation": "STOCHASTIC_EMPIRICAL_MEAN_WORSE",
+          "deciding_tier": "operational_costs",
+          "deciding_metric": "capacity_consumed_units",
+          "newly_exposed_criticality_sum_mean": null,
+          "rollout_new_ignited_area_ha_mean": 106.625,
+          "non_containment_rate": 1.0,
+          "restricted_containment_time_minutes_mean": 60.0,
+          "final_active_burning_area_ha_mean": 68.875,
+          "rollout_capacity_consumed_units_mean": 43.290826,
+          "rollout_travel_distance_m_mean": 5014.150429
+        },
+        {
+          "objective_rank": 5,
+          "dense_objective_rank": 5,
+          "candidate_id": "cand_e3549b3bf2e163b1",
+          "category": "GREEDY_PRIORITY_VARIANT",
+          "secondary_categories": [
+            "RESERVE_HOLD_IDLE_VARIANT"
+          ],
+          "assignments_count": 2,
+          "is_mandatory_anchor": false,
+          "mandatory_anchor_roles": [],
+          "empirical_relation": "STOCHASTIC_EMPIRICAL_MEAN_WORSE",
+          "deciding_tier": "fire_spread",
+          "deciding_metric": "new_ignited_area_ha",
+          "newly_exposed_criticality_sum_mean": null,
+          "rollout_new_ignited_area_ha_mean": 114.0,
+          "non_containment_rate": 1.0,
+          "restricted_containment_time_minutes_mean": 60.0,
+          "final_active_burning_area_ha_mean": 73.875,
+          "rollout_capacity_consumed_units_mean": 34.404948,
+          "rollout_travel_distance_m_mean": 8248.428022
+        }
+      ],
+      "timing": {
+        "warmup_runs": 1,
+        "sample_count": 3,
+        "min_ms": 9.2945,
+        "median_ms": 9.5078,
+        "max_ms": 11.7282,
+        "mean_ms": 10.1768,
+        "samples_ms": [
+          9.5078,
+          9.2945,
+          11.7282
+        ]
+      }
+    }
+  ],
+  "fail_closed_gate_checks": {
+    "budget_truncated_rejected_default": true,
+    "stoch_budget_truncated_rejected_default": true,
+    "zero_fire_rejected_default": true,
+    "zero_fire_anchor_incomplete_rejected_even_exploratory": true
+  },
+  "reproducibility_and_invariance": {
+    "deterministic_repeat_identical": true,
+    "deterministic_scenario_key": "dev64_s04_multi_ignition_det",
+    "deterministic_input_order_invariant": true,
+    "stochastic_crn_repeat_identical": true,
+    "stochastic_scenario_key": "dev64_s04_multi_ignition_stoch",
+    "stochastic_seeds": [
+      101,
+      102,
+      103,
+      104
+    ],
+    "stochastic_input_order_invariant": true,
+    "candidate_input_order_invariant": true
+  },
+  "replication_and_seed_sensitivity": {
+    "scenario_key": "dev64_s04_multi_ignition_stoch",
+    "candidate_count": 4,
+    "sweeps": [
+      {
+        "sweep_id": "R1_seed_101",
+        "replication_count": 1,
+        "rollout_seeds": [
+          101
+        ],
+        "candidates_count": 4,
+        "rollout_calls_executed": 4,
+        "eval_timing": {
+          "warmup_runs": 1,
+          "sample_count": 3,
+          "min_ms": 1061.8319,
+          "median_ms": 1073.5725,
+          "max_ms": 1115.5084,
+          "mean_ms": 1083.6376,
+          "samples_ms": [
+            1061.8319,
+            1115.5084,
+            1073.5725
+          ]
+        },
+        "rank_timing": {
+          "warmup_runs": 1,
+          "sample_count": 3,
+          "min_ms": 2.0865,
+          "median_ms": 2.1928,
+          "max_ms": 2.3652,
+          "mean_ms": 2.2148,
+          "samples_ms": [
+            2.0865,
+            2.3652,
+            2.1928
+          ]
+        },
+        "official_winner_candidate_id": "cand_8a3958009a4c4d7c",
+        "official_winner_category": "COOPERATIVE_COALITION",
+        "winner_resolved_from_tie": false,
+        "ranked_order_ids": [
+          "cand_8a3958009a4c4d7c",
+          "cand_2e38e77b22c314a4",
+          "cand_581ca782df21d0f1",
+          "cand_90f71114051fcefb"
+        ],
+        "ranked_ignited_ha_means": [
+          {
+            "rank": 1,
+            "candidate_id": "cand_8a3958009a4c4d7c",
+            "category": "COOPERATIVE_COALITION",
+            "new_ignited_area_ha_mean": 115.0
+          },
+          {
+            "rank": 2,
+            "candidate_id": "cand_2e38e77b22c314a4",
+            "category": "ANCHOR_NO_NEW_DISPATCH",
+            "new_ignited_area_ha_mean": 116.0
+          },
+          {
+            "rank": 3,
+            "candidate_id": "cand_581ca782df21d0f1",
+            "category": "ANCHOR_NEAREST_FEASIBLE",
+            "new_ignited_area_ha_mean": 116.0
+          },
+          {
+            "rank": 4,
+            "candidate_id": "cand_90f71114051fcefb",
+            "category": "RESERVE_HOLD_IDLE_VARIANT",
+            "new_ignited_area_ha_mean": 116.0
+          }
+        ],
+        "inference_applicability": "NOT_APPLICABLE_SINGLE_SEED",
+        "confirmatory_inference": "SUPPRESSED",
+        "prespecified_family_cardinality": null,
+        "any_holm_step1_alpha_attainable": false,
+        "holm_rejected_null_count": 0
+      },
+      {
+        "sweep_id": "R4_seeds_101_104",
+        "replication_count": 4,
+        "rollout_seeds": [
+          101,
+          102,
+          103,
+          104
+        ],
+        "candidates_count": 4,
+        "rollout_calls_executed": 16,
+        "eval_timing": {
+          "warmup_runs": 1,
+          "sample_count": 3,
+          "min_ms": 4430.2836,
+          "median_ms": 4577.7199,
+          "max_ms": 4668.9386,
+          "mean_ms": 4558.9807,
+          "samples_ms": [
+            4577.7199,
+            4430.2836,
+            4668.9386
+          ]
+        },
+        "rank_timing": {
+          "warmup_runs": 1,
+          "sample_count": 3,
+          "min_ms": 5.5497,
+          "median_ms": 6.3774,
+          "max_ms": 7.2622,
+          "mean_ms": 6.3964,
+          "samples_ms": [
+            5.5497,
+            6.3774,
+            7.2622
+          ]
+        },
+        "official_winner_candidate_id": "cand_8a3958009a4c4d7c",
+        "official_winner_category": "COOPERATIVE_COALITION",
+        "winner_resolved_from_tie": false,
+        "ranked_order_ids": [
+          "cand_8a3958009a4c4d7c",
+          "cand_90f71114051fcefb",
+          "cand_581ca782df21d0f1",
+          "cand_2e38e77b22c314a4"
+        ],
+        "ranked_ignited_ha_means": [
+          {
+            "rank": 1,
+            "candidate_id": "cand_8a3958009a4c4d7c",
+            "category": "COOPERATIVE_COALITION",
+            "new_ignited_area_ha_mean": 103.5
+          },
+          {
+            "rank": 2,
+            "candidate_id": "cand_90f71114051fcefb",
+            "category": "RESERVE_HOLD_IDLE_VARIANT",
+            "new_ignited_area_ha_mean": 107.0
+          },
+          {
+            "rank": 3,
+            "candidate_id": "cand_581ca782df21d0f1",
+            "category": "ANCHOR_NEAREST_FEASIBLE",
+            "new_ignited_area_ha_mean": 107.0
+          },
+          {
+            "rank": 4,
+            "candidate_id": "cand_2e38e77b22c314a4",
+            "category": "ANCHOR_NO_NEW_DISPATCH",
+            "new_ignited_area_ha_mean": 116.5
+          }
+        ],
+        "inference_applicability": "APPLICABLE_STOCHASTIC_MULTI_SEED",
+        "confirmatory_inference": "ENABLED",
+        "prespecified_family_cardinality": 18,
+        "any_holm_step1_alpha_attainable": false,
+        "holm_rejected_null_count": 0
+      },
+      {
+        "sweep_id": "R4_seeds_201_204",
+        "replication_count": 4,
+        "rollout_seeds": [
+          201,
+          202,
+          203,
+          204
+        ],
+        "candidates_count": 4,
+        "rollout_calls_executed": 16,
+        "eval_timing": {
+          "warmup_runs": 1,
+          "sample_count": 3,
+          "min_ms": 4379.2511,
+          "median_ms": 4473.7559,
+          "max_ms": 4593.437,
+          "mean_ms": 4482.148,
+          "samples_ms": [
+            4473.7559,
+            4593.437,
+            4379.2511
+          ]
+        },
+        "rank_timing": {
+          "warmup_runs": 1,
+          "sample_count": 3,
+          "min_ms": 6.2587,
+          "median_ms": 6.4662,
+          "max_ms": 7.3702,
+          "mean_ms": 6.6984,
+          "samples_ms": [
+            7.3702,
+            6.2587,
+            6.4662
+          ]
+        },
+        "official_winner_candidate_id": "cand_2e38e77b22c314a4",
+        "official_winner_category": "ANCHOR_NO_NEW_DISPATCH",
+        "winner_resolved_from_tie": false,
+        "ranked_order_ids": [
+          "cand_2e38e77b22c314a4",
+          "cand_8a3958009a4c4d7c",
+          "cand_581ca782df21d0f1",
+          "cand_90f71114051fcefb"
+        ],
+        "ranked_ignited_ha_means": [
+          {
+            "rank": 1,
+            "candidate_id": "cand_2e38e77b22c314a4",
+            "category": "ANCHOR_NO_NEW_DISPATCH",
+            "new_ignited_area_ha_mean": 113.75
+          },
+          {
+            "rank": 2,
+            "candidate_id": "cand_8a3958009a4c4d7c",
+            "category": "COOPERATIVE_COALITION",
+            "new_ignited_area_ha_mean": 113.75
+          },
+          {
+            "rank": 3,
+            "candidate_id": "cand_581ca782df21d0f1",
+            "category": "ANCHOR_NEAREST_FEASIBLE",
+            "new_ignited_area_ha_mean": 114.25
+          },
+          {
+            "rank": 4,
+            "candidate_id": "cand_90f71114051fcefb",
+            "category": "RESERVE_HOLD_IDLE_VARIANT",
+            "new_ignited_area_ha_mean": 114.5
+          }
+        ],
+        "inference_applicability": "APPLICABLE_STOCHASTIC_MULTI_SEED",
+        "confirmatory_inference": "ENABLED",
+        "prespecified_family_cardinality": 18,
+        "any_holm_step1_alpha_attainable": false,
+        "holm_rejected_null_count": 0
+      },
+      {
+        "sweep_id": "R8_seeds_101_108",
+        "replication_count": 8,
+        "rollout_seeds": [
+          101,
+          102,
+          103,
+          104,
+          105,
+          106,
+          107,
+          108
+        ],
+        "candidates_count": 4,
+        "rollout_calls_executed": 32,
+        "eval_timing": {
+          "warmup_runs": 1,
+          "sample_count": 3,
+          "min_ms": 9185.8089,
+          "median_ms": 9832.8821,
+          "max_ms": 9850.5386,
+          "mean_ms": 9623.0765,
+          "samples_ms": [
+            9185.8089,
+            9850.5386,
+            9832.8821
+          ]
+        },
+        "rank_timing": {
+          "warmup_runs": 1,
+          "sample_count": 3,
+          "min_ms": 6.2859,
+          "median_ms": 6.4415,
+          "max_ms": 6.7286,
+          "mean_ms": 6.4853,
+          "samples_ms": [
+            6.2859,
+            6.4415,
+            6.7286
+          ]
+        },
+        "official_winner_candidate_id": "cand_8a3958009a4c4d7c",
+        "official_winner_category": "COOPERATIVE_COALITION",
+        "winner_resolved_from_tie": false,
+        "ranked_order_ids": [
+          "cand_8a3958009a4c4d7c",
+          "cand_90f71114051fcefb",
+          "cand_581ca782df21d0f1",
+          "cand_2e38e77b22c314a4"
+        ],
+        "ranked_ignited_ha_means": [
+          {
+            "rank": 1,
+            "candidate_id": "cand_8a3958009a4c4d7c",
+            "category": "COOPERATIVE_COALITION",
+            "new_ignited_area_ha_mean": 103.5
+          },
+          {
+            "rank": 2,
+            "candidate_id": "cand_90f71114051fcefb",
+            "category": "RESERVE_HOLD_IDLE_VARIANT",
+            "new_ignited_area_ha_mean": 106.625
+          },
+          {
+            "rank": 3,
+            "candidate_id": "cand_581ca782df21d0f1",
+            "category": "ANCHOR_NEAREST_FEASIBLE",
+            "new_ignited_area_ha_mean": 106.625
+          },
+          {
+            "rank": 4,
+            "candidate_id": "cand_2e38e77b22c314a4",
+            "category": "ANCHOR_NO_NEW_DISPATCH",
+            "new_ignited_area_ha_mean": 114.75
+          }
+        ],
+        "inference_applicability": "APPLICABLE_STOCHASTIC_MULTI_SEED",
+        "confirmatory_inference": "ENABLED",
+        "prespecified_family_cardinality": 18,
+        "any_holm_step1_alpha_attainable": false,
+        "holm_rejected_null_count": 0
+      },
+      {
+        "sweep_id": "R10_seeds_101_110",
+        "replication_count": 10,
+        "rollout_seeds": [
+          101,
+          102,
+          103,
+          104,
+          105,
+          106,
+          107,
+          108,
+          109,
+          110
+        ],
+        "candidates_count": 4,
+        "rollout_calls_executed": 40,
+        "eval_timing": {
+          "warmup_runs": 1,
+          "sample_count": 3,
+          "min_ms": 11121.1358,
+          "median_ms": 11125.623,
+          "max_ms": 11969.6108,
+          "mean_ms": 11405.4565,
+          "samples_ms": [
+            11969.6108,
+            11121.1358,
+            11125.623
+          ]
+        },
+        "rank_timing": {
+          "warmup_runs": 1,
+          "sample_count": 3,
+          "min_ms": 6.6701,
+          "median_ms": 6.7245,
+          "max_ms": 6.8721,
+          "mean_ms": 6.7556,
+          "samples_ms": [
+            6.8721,
+            6.7245,
+            6.6701
+          ]
+        },
+        "official_winner_candidate_id": "cand_8a3958009a4c4d7c",
+        "official_winner_category": "COOPERATIVE_COALITION",
+        "winner_resolved_from_tie": false,
+        "ranked_order_ids": [
+          "cand_8a3958009a4c4d7c",
+          "cand_90f71114051fcefb",
+          "cand_581ca782df21d0f1",
+          "cand_2e38e77b22c314a4"
+        ],
+        "ranked_ignited_ha_means": [
+          {
+            "rank": 1,
+            "candidate_id": "cand_8a3958009a4c4d7c",
+            "category": "COOPERATIVE_COALITION",
+            "new_ignited_area_ha_mean": 107.4
+          },
+          {
+            "rank": 2,
+            "candidate_id": "cand_90f71114051fcefb",
+            "category": "RESERVE_HOLD_IDLE_VARIANT",
+            "new_ignited_area_ha_mean": 109.9
+          },
+          {
+            "rank": 3,
+            "candidate_id": "cand_581ca782df21d0f1",
+            "category": "ANCHOR_NEAREST_FEASIBLE",
+            "new_ignited_area_ha_mean": 109.9
+          },
+          {
+            "rank": 4,
+            "candidate_id": "cand_2e38e77b22c314a4",
+            "category": "ANCHOR_NO_NEW_DISPATCH",
+            "new_ignited_area_ha_mean": 118.4
+          }
+        ],
+        "inference_applicability": "APPLICABLE_STOCHASTIC_MULTI_SEED",
+        "confirmatory_inference": "ENABLED",
+        "prespecified_family_cardinality": 18,
+        "any_holm_step1_alpha_attainable": true,
+        "holm_rejected_null_count": 3
+      }
+    ],
+    "distinct_winners_observed": [
+      "cand_2e38e77b22c314a4",
+      "cand_8a3958009a4c4d7c"
+    ],
+    "r4_disjoint_seed_sets_agree_on_winner": false,
+    "interpretation_note": "Sensitivity sweep measures empirical rank/winner variation across replication count R and disjoint CRN seed sets on synthetic data. Minimum attainable p-values and holm_step1_alpha_attainable reflect discrete sign-flip combinatorial bounds only, NEVER statistical power."
+  },
+  "scientific_reporting": {
+    "explicit_distinctions": {
+      "software_correctness": "Verified by unit and integration tests for immutability, canonical digests, authoritative dispatch validation, CRN step alignment, exact rational Holm arithmetic, and fail-closed ranking gates.",
+      "computational_performance": "Measured via warm-up-separated descriptive wall-clock min/median/max timings on this host hardware across small, medium, and 64x64 8-unit/40-target stress grids.",
+      "synthetic_scenario_behaviour": "Observed candidate generation, cooperative suppression, water-barrier isolation, and empirical rollout metrics on synthetic test fixtures only.",
+      "statistical_evidence_under_assumptions": "Exact paired sign-flip symmetry tests and exact conditional McNemar tests under step-indexed CRN pairing over finite synthetic seed sets with exact-rational Holm step-down control. Confirmatory inference is suppressed whenever Monte Carlo estimation, incomplete batches, deterministic rollouts, or single-seed runs occur.",
+      "real_world_wildfire_validation": "NOT PERFORMED. All datasets, fuel proxies, weather series, asset records, and suppression parameters are synthetic and uncalibrated against observed wildfires."
+    },
+    "non_claims": [
+      "No global optimality claim (candidate generation is first-step bounded/beam or pruned-target).",
+      "No operational field readiness or approval claim (operational_certification is always False).",
+      "No calibrated Ooty/Nilgiris wildfire accuracy claim.",
+      "No lives saved or monetary damage prevented claim.",
+      "No statistical power claim inferred from minimum attainable p-values."
+    ],
+    "known_integrity_limitations": [
+      {
+        "id": "LIMITATION_1_LEGACY_CHECKPOINT_DIGEST",
+        "title": "Legacy SimulationCheckpoint.checkpoint_digest omits dynamic controller/spread-model state",
+        "details": "SimulationCheckpoint.checkpoint_digest (derived by _derive_checkpoint_digest in src/fireline/simulation/checkpoint.py) hashes simulation_id, boundary, step counters, causal_mode, step_indexed_crn, current_state arrays, ever_ignited_mask, completed, and active_ignition_ids, but does NOT cover controller_snapshot (unit positions, remaining capacities, cooldowns, assignments, suppression_effort), prepared_pre_dispatch, spread_model_snapshot dynamic fields (_edge_progress, _arrival_time, _wind_history), rng_state, config, or pending_ignitions_by_step. Phase 7.2.2/7.2.3.1 mitigated this at the optimization boundary via compute_full_checkpoint_state_digest() in src/fireline/optimization/_identity.py (stored in CandidateGenerationResult and DecisionContextIdentity), while SimulationCheckpoint.checkpoint_digest and ComparisonContext.checkpoint_digest still carry the legacy digest, and custom spread models without _CONFIG_ATTRS/_DYNAMIC_MUTABLE_ATTRS fall back to __dict__ hashing.",
+        "requires_separately_authorized_change": true,
+        "affected_protected_module": "src/fireline/simulation/checkpoint.py",
+        "status_in_phase_7_2_4": "Documented only; checkpoint internals left unmodified per scope controls."
+      },
+      {
+        "id": "LIMITATION_2_HYPOTHESIS_RESULT_REENUMERATION",
+        "title": "Manually constructed statistical hypothesis objects can jointly forge quantized sum and exact p-value",
+        "details": "CandidateMetricHypothesisResult.__post_init__ and CandidateRankingResult.__post_init__ (src/fireline/optimization/contracts.py) enforce exact rational formatting, lowest-terms reduction, power-of-two denominator divisibility, McNemar exact binomial consistency from (n_cb, n_bc), and Holm step-down order across the family. However, for PAIRED_SIGN_FLIP_SYMMETRY (EXACT_SIGN_FLIP_ENUMERATION), the result contracts do NOT independently re-enumerate raw sign-flip statistics or recompute quantized_paired_sum and exact_pvalue from RankedCandidateRecord.evaluation_record.replications. Therefore, a manually constructed (bypassing rank_evaluated_candidates) CandidateMetricHypothesisResult can jointly forge a consistent quantized_paired_sum and power-of-two exact_pvalue >= min_attainable_pvalue without raising a contract validation error.",
+        "requires_separately_authorized_change": true,
+        "affected_protected_module": "src/fireline/optimization/contracts.py",
+        "status_in_phase_7_2_4": "Documented only; contracts left unmodified per scope controls."
+      }
+    ]
+  }
+}

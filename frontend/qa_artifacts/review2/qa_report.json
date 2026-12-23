@@ -1,0 +1,106 @@
+{
+  "label": "review2",
+  "consoleErrors": [],
+  "consoleWarnings": [],
+  "externalRequests": [],
+  "failedRequests": [],
+  "assertions": {
+    "spaceDoesNotHijackButtons": {
+      "ok": true,
+      "defaultPrevented": false,
+      "playLabel": "Play simulation playback"
+    },
+    "escapeClosesLayersDrawer": true,
+    "modeAVulnerability": {
+      "distinctColorBuckets": 21,
+      "hasZeroToHundredLegend": true
+    },
+    "inspectorVulnScale": {
+      "visible": true,
+      "hasOutOf100": true
+    },
+    "modeBIntegrity": {
+      "allSpeedDisabled": true,
+      "hasWindNA": true,
+      "leaks65Wind": false,
+      "leaksSpaceHint": false
+    },
+    "modeBAnalyticsVulnDisabled": {
+      "exists": true,
+      "disabled": true,
+      "leaksRawRisk": false
+    },
+    "modeCLayersVulnDisabled": {
+      "disabled": true
+    },
+    "modeCMoistureUniformLegend": true,
+    "threeDCellPicking": true,
+    "containmentPolish": {
+      "fullScenarioTitle": true,
+      "noTruncatedMultiIgn": true,
+      "noRawNewIgnitedKey": true,
+      "noUnitParenPlural": true,
+      "noRawRelationEnum": true,
+      "noRawSearchMode": true,
+      "noRawCrnMode": true,
+      "noRawInferenceNA": true
+    },
+    "analyticsDetectsWindShiftInS04": true,
+    "analyticsRefLabelsNoCollision": {
+      "S12": {
+        "found": true,
+        "overlaps": false
+      },
+      "S13": {
+        "found": true,
+        "overlaps": false
+      },
+      "S14": {
+        "found": true,
+        "overlaps": false
+      }
+    },
+    "analyticsPolish": {
+      "fullScenarioTitle": true,
+      "framesClarified": true,
+      "noRawRiskConst": true
+    },
+    "s04Nearest9Frames": {
+      "hasEarlyStopBanner": true,
+      "hasAll9Ticks": true,
+      "tickCount": 30,
+      "hasBarRects": true
+    },
+    "s01Nearest4Frames": {
+      "hasEarlyStopBanner": true,
+      "hasAll4Ticks": true,
+      "hasBarRects": true
+    },
+    "s03EarlyStopBanner": true,
+    "s03TwinAlertNoRawEnum": true,
+    "mobileCanvasSquare": {
+      "ok": true,
+      "width": 338,
+      "height": 338
+    },
+    "mobileZoomVisibleAboveChrome": {
+      "ok": true,
+      "zoomBottom": 615,
+      "chromeTop": 657
+    },
+    "mobileLayersFitsViewport": {
+      "ok": true,
+      "left": 9,
+      "right": 317,
+      "bottom": 559,
+      "chromeTop": 657,
+      "vw": 390,
+      "notCoveredByLegend": true
+    },
+    "mobile390x667LayersFitsViewport": {
+      "ok": true,
+      "bottom": 467,
+      "chromeTop": 480
+    }
+  }
+}

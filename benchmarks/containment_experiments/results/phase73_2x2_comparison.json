@@ -1,0 +1,2327 @@
+{
+  "generated_utc": "2026-12-22T23:47:30.024617+00:00",
+  "python_version": "3.13.12",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "deterministic_2x2": [
+    {
+      "scenario_id": "HIGH_WIND_SPREAD",
+      "dataset_id": "synthetic_dev_v0_1",
+      "seed": 20261219,
+      "checkpoint_step": 12,
+      "horizon_steps": 72,
+      "replan_interval_steps": 6,
+      "lookahead_steps": 6,
+      "matrix_2x2": [
+        {
+          "cell": "A_NF_Fixed",
+          "completion_reason": "HORIZON_REACHED",
+          "extinguished": false,
+          "containment_time_min": null,
+          "burning_cells": 29,
+          "burned_cells": 716,
+          "suppressed_cells": 6,
+          "affected_cells": 751,
+          "suppression_actions": 17,
+          "targets_suppressed": 6,
+          "dispatch_events": 14,
+          "cooldown_events": 11,
+          "total_capacity_used": 160.0,
+          "effective_capacity": 108.0,
+          "wasted_capacity": 52.0,
+          "burning_capacity": 0.0,
+          "efficiency_pct": 67.5,
+          "replan_count": 10,
+          "wind_shift_replans_count": 0,
+          "rollout_calls": 18,
+          "fallback_steps": 0,
+          "travel_distance_m": 7697.0,
+          "wall_time_ms": 14704.3,
+          "wind_shift_steps": [],
+          "decision_steps": [
+            12,
+            18,
+            24,
+            30,
+            36,
+            42,
+            48,
+            54,
+            60,
+            66
+          ],
+          "step_24_decision": {
+            "step": 24,
+            "step_mode": "OPTIMIZED",
+            "selected_candidate_id": "cand_e962277133e13a1d",
+            "assigned_unit_ids": [
+              "U04"
+            ],
+            "assigned_targets": [
+              [
+                30,
+                32
+              ]
+            ],
+            "warnings": []
+          }
+        },
+        {
+          "cell": "B_RA_Fixed",
+          "completion_reason": "HORIZON_REACHED",
+          "extinguished": false,
+          "containment_time_min": null,
+          "burning_cells": 29,
+          "burned_cells": 714,
+          "suppressed_cells": 8,
+          "affected_cells": 751,
+          "suppression_actions": 18,
+          "targets_suppressed": 8,
+          "dispatch_events": 11,
+          "cooldown_events": 9,
+          "total_capacity_used": 160.0,
+          "effective_capacity": 144.0,
+          "wasted_capacity": 16.0,
+          "burning_capacity": 0.0,
+          "efficiency_pct": 90.0,
+          "replan_count": 10,
+          "wind_shift_replans_count": 0,
+          "rollout_calls": 22,
+          "fallback_steps": 0,
+          "travel_distance_m": 8739.7,
+          "wall_time_ms": 15700.4,
+          "wind_shift_steps": [],
+          "decision_steps": [
+            12,
+            18,
+            24,
+            30,
+            36,
+            42,
+            48,
+            54,
+            60,
+            66
+          ],
+          "step_24_decision": {
+            "step": 24,
+            "step_mode": "TRIVIAL_SINGLE_CANDIDATE",
+            "selected_candidate_id": "cand_2e38e77b22c314a4",
+            "assigned_unit_ids": [],
+            "assigned_targets": [],
+            "warnings": []
+          }
+        },
+        {
+          "cell": "C_NF_WindTrig",
+          "completion_reason": "HORIZON_REACHED",
+          "extinguished": false,
+          "containment_time_min": null,
+          "burning_cells": 29,
+          "burned_cells": 716,
+          "suppressed_cells": 6,
+          "affected_cells": 751,
+          "suppression_actions": 17,
+          "targets_suppressed": 6,
+          "dispatch_events": 14,
+          "cooldown_events": 11,
+          "total_capacity_used": 160.0,
+          "effective_capacity": 108.0,
+          "wasted_capacity": 52.0,
+          "burning_capacity": 0.0,
+          "efficiency_pct": 67.5,
+          "replan_count": 10,
+          "wind_shift_replans_count": 1,
+          "rollout_calls": 18,
+          "fallback_steps": 0,
+          "travel_distance_m": 7697.0,
+          "wall_time_ms": 14110.9,
+          "wind_shift_steps": [
+            24
+          ],
+          "decision_steps": [
+            12,
+            18,
+            24,
+            30,
+            36,
+            42,
+            48,
+            54,
+            60,
+            66
+          ],
+          "step_24_decision": {
+            "step": 24,
+            "step_mode": "OPTIMIZED",
+            "selected_candidate_id": "cand_e962277133e13a1d",
+            "assigned_unit_ids": [
+              "U04"
+            ],
+            "assigned_targets": [
+              [
+                30,
+                32
+              ]
+            ],
+            "warnings": [
+              "WIND_SHIFT_REPLAN_TRIGGERED: step=24, angle_delta=170.1deg, speed_delta=0.15m/s"
+            ]
+          }
+        },
+        {
+          "cell": "D_RA_WindTrig",
+          "completion_reason": "HORIZON_REACHED",
+          "extinguished": false,
+          "containment_time_min": null,
+          "burning_cells": 29,
+          "burned_cells": 714,
+          "suppressed_cells": 8,
+          "affected_cells": 751,
+          "suppression_actions": 18,
+          "targets_suppressed": 8,
+          "dispatch_events": 11,
+          "cooldown_events": 9,
+          "total_capacity_used": 160.0,
+          "effective_capacity": 144.0,
+          "wasted_capacity": 16.0,
+          "burning_capacity": 0.0,
+          "efficiency_pct": 90.0,
+          "replan_count": 10,
+          "wind_shift_replans_count": 1,
+          "rollout_calls": 22,
+          "fallback_steps": 0,
+          "travel_distance_m": 8739.7,
+          "wall_time_ms": 15646.9,
+          "wind_shift_steps": [
+            24
+          ],
+          "decision_steps": [
+            12,
+            18,
+            24,
+            30,
+            36,
+            42,
+            48,
+            54,
+            60,
+            66
+          ],
+          "step_24_decision": {
+            "step": 24,
+            "step_mode": "TRIVIAL_SINGLE_CANDIDATE",
+            "selected_candidate_id": "cand_2e38e77b22c314a4",
+            "assigned_unit_ids": [],
+            "assigned_targets": [],
+            "warnings": [
+              "WIND_SHIFT_REPLAN_TRIGGERED: step=24, angle_delta=170.1deg, speed_delta=0.15m/s"
+            ]
+          }
+        }
+      ],
+      "reference_baselines": [
+        {
+          "cell": "REF_HoldIdle_cp",
+          "completion_reason": "HORIZON_REACHED",
+          "extinguished": false,
+          "containment_time_min": null,
+          "burning_cells": 29,
+          "burned_cells": 722,
+          "suppressed_cells": 0,
+          "affected_cells": 751,
+          "suppression_actions": 0,
+          "targets_suppressed": 0,
+          "dispatch_events": 0,
+          "cooldown_events": 0,
+          "total_capacity_used": 0.0,
+          "effective_capacity": 0.0,
+          "wasted_capacity": 0.0,
+          "burning_capacity": 0.0,
+          "efficiency_pct": null,
+          "replan_count": 0,
+          "wind_shift_replans_count": 0,
+          "rollout_calls": 0,
+          "fallback_steps": 0,
+          "travel_distance_m": 0.0,
+          "wall_time_ms": 2273.5,
+          "wind_shift_steps": [],
+          "decision_steps": [],
+          "step_24_decision": null
+        },
+        {
+          "cell": "REF_NearestFeasible_cp",
+          "completion_reason": "HORIZON_REACHED",
+          "extinguished": false,
+          "containment_time_min": null,
+          "burning_cells": 29,
+          "burned_cells": 715,
+          "suppressed_cells": 6,
+          "affected_cells": 750,
+          "suppression_actions": 19,
+          "targets_suppressed": 6,
+          "dispatch_events": 17,
+          "cooldown_events": 14,
+          "total_capacity_used": 160.0,
+          "effective_capacity": 108.0,
+          "wasted_capacity": 52.0,
+          "burning_capacity": 0.0,
+          "efficiency_pct": 67.5,
+          "replan_count": 0,
+          "wind_shift_replans_count": 0,
+          "rollout_calls": 0,
+          "fallback_steps": 0,
+          "travel_distance_m": 8298.3,
+          "wall_time_ms": 8224.8,
+          "wind_shift_steps": [],
+          "decision_steps": [],
+          "step_24_decision": null
+        },
+        {
+          "cell": "REF_RiskAware_cp",
+          "completion_reason": "HORIZON_REACHED",
+          "extinguished": false,
+          "containment_time_min": null,
+          "burning_cells": 29,
+          "burned_cells": 714,
+          "suppressed_cells": 8,
+          "affected_cells": 751,
+          "suppression_actions": 15,
+          "targets_suppressed": 8,
+          "dispatch_events": 8,
+          "cooldown_events": 8,
+          "total_capacity_used": 144.0,
+          "effective_capacity": 144.0,
+          "wasted_capacity": 0.0,
+          "burning_capacity": 0.0,
+          "efficiency_pct": 100.0,
+          "replan_count": 0,
+          "wind_shift_replans_count": 0,
+          "rollout_calls": 0,
+          "fallback_steps": 0,
+          "travel_distance_m": 9246.8,
+          "wall_time_ms": 10968.3,
+          "wind_shift_steps": [],
+          "decision_steps": [],
+          "step_24_decision": null
+        }
+      ]
+    },
+    {
+      "scenario_id": "HIGH_WIND_SPREAD",
+      "dataset_id": "synthetic_dev_v0_1",
+      "seed": 20261219,
+      "checkpoint_step": 12,
+      "horizon_steps": 72,
+      "replan_interval_steps": 10,
+      "lookahead_steps": 6,
+      "matrix_2x2": [
+        {
+          "cell": "A_NF_Fixed",
+          "completion_reason": "HORIZON_REACHED",
+          "extinguished": false,
+          "containment_time_min": null,
+          "burning_cells": 29,
+          "burned_cells": 713,
+          "suppressed_cells": 6,
+          "affected_cells": 748,
+          "suppression_actions": 18,
+          "targets_suppressed": 6,
+          "dispatch_events": 16,
+          "cooldown_events": 13,
+          "total_capacity_used": 160.0,
+          "effective_capacity": 108.0,
+          "wasted_capacity": 52.0,
+          "burning_capacity": 0.0,
+          "efficiency_pct": 67.5,
+          "replan_count": 6,
+          "wind_shift_replans_count": 0,
+          "rollout_calls": 6,
+          "fallback_steps": 0,
+          "travel_distance_m": 8522.5,
+          "wall_time_ms": 10891.1,
+          "wind_shift_steps": [],
+          "decision_steps": [
+            20,
+            30,
+            40,
+            50,
+            60,
+            70
+          ],
+          "step_24_decision": {
+            "step": 24,
+            "step_mode": "STRIDE_FOLLOW_ON",
+            "selected_candidate_id": null,
+            "assigned_unit_ids": [],
+            "assigned_targets": [],
+            "warnings": []
+          }
+        },
+        {
+          "cell": "B_RA_Fixed",
+          "completion_reason": "HORIZON_REACHED",
+          "extinguished": false,
+          "containment_time_min": null,
+          "burning_cells": 30,
+          "burned_cells": 714,
+          "suppressed_cells": 7,
+          "affected_cells": 751,
+          "suppression_actions": 17,
+          "targets_suppressed": 7,
+          "dispatch_events": 13,
+          "cooldown_events": 9,
+          "total_capacity_used": 151.6,
+          "effective_capacity": 126.0,
+          "wasted_capacity": 25.6,
+          "burning_capacity": 0.0,
+          "efficiency_pct": 83.1,
+          "replan_count": 6,
+          "wind_shift_replans_count": 0,
+          "rollout_calls": 20,
+          "fallback_steps": 0,
+          "travel_distance_m": 12143.9,
+          "wall_time_ms": 16144.0,
+          "wind_shift_steps": [],
+          "decision_steps": [
+            20,
+            30,
+            40,
+            50,
+            60,
+            70
+          ],
+          "step_24_decision": {
+            "step": 24,
+            "step_mode": "STRIDE_FOLLOW_ON",
+            "selected_candidate_id": null,
+            "assigned_unit_ids": [],
+            "assigned_targets": [],
+            "warnings": []
+          }
+        },
+        {
+          "cell": "C_NF_WindTrig",
+          "completion_reason": "HORIZON_REACHED",
+          "extinguished": false,
+          "containment_time_min": null,
+          "burning_cells": 29,
+          "burned_cells": 713,
+          "suppressed_cells": 6,
+          "affected_cells": 748,
+          "suppression_actions": 18,
+          "targets_suppressed": 6,
+          "dispatch_events": 16,
+          "cooldown_events": 13,
+          "total_capacity_used": 160.0,
+          "effective_capacity": 108.0,
+          "wasted_capacity": 52.0,
+          "burning_capacity": 0.0,
+          "efficiency_pct": 67.5,
+          "replan_count": 7,
+          "wind_shift_replans_count": 1,
+          "rollout_calls": 6,
+          "fallback_steps": 0,
+          "travel_distance_m": 8522.5,
+          "wall_time_ms": 10817.0,
+          "wind_shift_steps": [
+            24
+          ],
+          "decision_steps": [
+            20,
+            24,
+            30,
+            40,
+            50,
+            60,
+            70
+          ],
+          "step_24_decision": {
+            "step": 24,
+            "step_mode": "TRIVIAL_SINGLE_CANDIDATE",
+            "selected_candidate_id": "cand_2e38e77b22c314a4",
+            "assigned_unit_ids": [],
+            "assigned_targets": [],
+            "warnings": [
+              "WIND_SHIFT_REPLAN_TRIGGERED: step=24, angle_delta=169.4deg, speed_delta=0.77m/s"
+            ]
+          }
+        },
+        {
+          "cell": "D_RA_WindTrig",
+          "completion_reason": "HORIZON_REACHED",
+          "extinguished": false,
+          "containment_time_min": null,
+          "burning_cells": 30,
+          "burned_cells": 714,
+          "suppressed_cells": 7,
+          "affected_cells": 751,
+          "suppression_actions": 17,
+          "targets_suppressed": 7,
+          "dispatch_events": 13,
+          "cooldown_events": 9,
+          "total_capacity_used": 151.6,
+          "effective_capacity": 126.0,
+          "wasted_capacity": 25.6,
+          "burning_capacity": 0.0,
+          "efficiency_pct": 83.1,
+          "replan_count": 7,
+          "wind_shift_replans_count": 1,
+          "rollout_calls": 20,
+          "fallback_steps": 0,
+          "travel_distance_m": 12143.9,
+          "wall_time_ms": 16110.2,
+          "wind_shift_steps": [
+            24
+          ],
+          "decision_steps": [
+            20,
+            24,
+            30,
+            40,
+            50,
+            60,
+            70
+          ],
+          "step_24_decision": {
+            "step": 24,
+            "step_mode": "TRIVIAL_SINGLE_CANDIDATE",
+            "selected_candidate_id": "cand_2e38e77b22c314a4",
+            "assigned_unit_ids": [],
+            "assigned_targets": [],
+            "warnings": [
+              "WIND_SHIFT_REPLAN_TRIGGERED: step=24, angle_delta=169.4deg, speed_delta=0.77m/s"
+            ]
+          }
+        }
+      ],
+      "reference_baselines": [
+        {
+          "cell": "REF_HoldIdle_cp",
+          "completion_reason": "HORIZON_REACHED",
+          "extinguished": false,
+          "containment_time_min": null,
+          "burning_cells": 29,
+          "burned_cells": 722,
+          "suppressed_cells": 0,
+          "affected_cells": 751,
+          "suppression_actions": 0,
+          "targets_suppressed": 0,
+          "dispatch_events": 0,
+          "cooldown_events": 0,
+          "total_capacity_used": 0.0,
+          "effective_capacity": 0.0,
+          "wasted_capacity": 0.0,
+          "burning_capacity": 0.0,
+          "efficiency_pct": null,
+          "replan_count": 0,
+          "wind_shift_replans_count": 0,
+          "rollout_calls": 0,
+          "fallback_steps": 0,
+          "travel_distance_m": 0.0,
+          "wall_time_ms": 2381.1,
+          "wind_shift_steps": [],
+          "decision_steps": [],
+          "step_24_decision": null
+        },
+        {
+          "cell": "REF_NearestFeasible_cp",
+          "completion_reason": "HORIZON_REACHED",
+          "extinguished": false,
+          "containment_time_min": null,
+          "burning_cells": 29,
+          "burned_cells": 715,
+          "suppressed_cells": 6,
+          "affected_cells": 750,
+          "suppression_actions": 19,
+          "targets_suppressed": 6,
+          "dispatch_events": 17,
+          "cooldown_events": 14,
+          "total_capacity_used": 160.0,
+          "effective_capacity": 108.0,
+          "wasted_capacity": 52.0,
+          "burning_capacity": 0.0,
+          "efficiency_pct": 67.5,
+          "replan_count": 0,
+          "wind_shift_replans_count": 0,
+          "rollout_calls": 0,
+          "fallback_steps": 0,
+          "travel_distance_m": 8298.3,
+          "wall_time_ms": 8112.3,
+          "wind_shift_steps": [],
+          "decision_steps": [],
+          "step_24_decision": null
+        },
+        {
+          "cell": "REF_RiskAware_cp",
+          "completion_reason": "HORIZON_REACHED",
+          "extinguished": false,
+          "containment_time_min": null,
+          "burning_cells": 29,
+          "burned_cells": 714,
+          "suppressed_cells": 8,
+          "affected_cells": 751,
+          "suppression_actions": 15,
+          "targets_suppressed": 8,
+          "dispatch_events": 8,
+          "cooldown_events": 8,
+          "total_capacity_used": 144.0,
+          "effective_capacity": 144.0,
+          "wasted_capacity": 0.0,
+          "burning_capacity": 0.0,
+          "efficiency_pct": 100.0,
+          "replan_count": 0,
+          "wind_shift_replans_count": 0,
+          "rollout_calls": 0,
+          "fallback_steps": 0,
+          "travel_distance_m": 9246.8,
+          "wall_time_ms": 10372.9,
+          "wind_shift_steps": [],
+          "decision_steps": [],
+          "step_24_decision": null
+        }
+      ]
+    },
+    {
+      "scenario_id": "RESOURCE_CONTAINMENT",
+      "dataset_id": "synthetic_dev_v0_1",
+      "seed": 20261219,
+      "checkpoint_step": 12,
+      "horizon_steps": 72,
+      "replan_interval_steps": 6,
+      "lookahead_steps": 6,
+      "matrix_2x2": [
+        {
+          "cell": "A_NF_Fixed",
+          "completion_reason": "HORIZON_REACHED",
+          "extinguished": false,
+          "containment_time_min": null,
+          "burning_cells": 8,
+          "burned_cells": 543,
+          "suppressed_cells": 7,
+          "affected_cells": 558,
+          "suppression_actions": 15,
+          "targets_suppressed": 7,
+          "dispatch_events": 14,
+          "cooldown_events": 10,
+          "total_capacity_used": 160.0,
+          "effective_capacity": 126.0,
+          "wasted_capacity": 34.0,
+          "burning_capacity": 0.0,
+          "efficiency_pct": 78.8,
+          "replan_count": 10,
+          "wind_shift_replans_count": 0,
+          "rollout_calls": 21,
+          "fallback_steps": 0,
+          "travel_distance_m": 17338.0,
+          "wall_time_ms": 14174.1,
+          "wind_shift_steps": [],
+          "decision_steps": [
+            12,
+            18,
+            24,
+            30,
+            36,
+            42,
+            48,
+            54,
+            60,
+            66
+          ],
+          "step_24_decision": {
+            "step": 24,
+            "step_mode": "OPTIMIZED",
+            "selected_candidate_id": "cand_478934e379f3dbf9",
+            "assigned_unit_ids": [
+              "U04"
+            ],
+            "assigned_targets": [
+              [
+                24,
+                23
+              ]
+            ],
+            "warnings": []
+          }
+        },
+        {
+          "cell": "B_RA_Fixed",
+          "completion_reason": "HORIZON_REACHED",
+          "extinguished": false,
+          "containment_time_min": null,
+          "burning_cells": 8,
+          "burned_cells": 543,
+          "suppressed_cells": 7,
+          "affected_cells": 558,
+          "suppression_actions": 16,
+          "targets_suppressed": 7,
+          "dispatch_events": 12,
+          "cooldown_events": 8,
+          "total_capacity_used": 160.0,
+          "effective_capacity": 126.0,
+          "wasted_capacity": 34.0,
+          "burning_capacity": 0.0,
+          "efficiency_pct": 78.8,
+          "replan_count": 10,
+          "wind_shift_replans_count": 0,
+          "rollout_calls": 25,
+          "fallback_steps": 0,
+          "travel_distance_m": 17545.1,
+          "wall_time_ms": 16090.5,
+          "wind_shift_steps": [],
+          "decision_steps": [
+            12,
+            18,
+            24,
+            30,
+            36,
+            42,
+            48,
+            54,
+            60,
+            66
+          ],
+          "step_24_decision": {
+            "step": 24,
+            "step_mode": "OPTIMIZED",
+            "selected_candidate_id": "cand_478934e379f3dbf9",
+            "assigned_unit_ids": [
+              "U04"
+            ],
+            "assigned_targets": [
+              [
+                24,
+                23
+              ]
+            ],
+            "warnings": []
+          }
+        },
+        {
+          "cell": "C_NF_WindTrig",
+          "completion_reason": "HORIZON_REACHED",
+          "extinguished": false,
+          "containment_time_min": null,
+          "burning_cells": 8,
+          "burned_cells": 543,
+          "suppressed_cells": 7,
+          "affected_cells": 558,
+          "suppression_actions": 15,
+          "targets_suppressed": 7,
+          "dispatch_events": 14,
+          "cooldown_events": 10,
+          "total_capacity_used": 160.0,
+          "effective_capacity": 126.0,
+          "wasted_capacity": 34.0,
+          "burning_capacity": 0.0,
+          "efficiency_pct": 78.8,
+          "replan_count": 10,
+          "wind_shift_replans_count": 1,
+          "rollout_calls": 21,
+          "fallback_steps": 0,
+          "travel_distance_m": 17338.0,
+          "wall_time_ms": 14116.4,
+          "wind_shift_steps": [
+            24
+          ],
+          "decision_steps": [
+            12,
+            18,
+            24,
+            30,
+            36,
+            42,
+            48,
+            54,
+            60,
+            66
+          ],
+          "step_24_decision": {
+            "step": 24,
+            "step_mode": "OPTIMIZED",
+            "selected_candidate_id": "cand_478934e379f3dbf9",
+            "assigned_unit_ids": [
+              "U04"
+            ],
+            "assigned_targets": [
+              [
+                24,
+                23
+              ]
+            ],
+            "warnings": [
+              "WIND_SHIFT_REPLAN_TRIGGERED: step=24, angle_delta=170.1deg, speed_delta=0.15m/s"
+            ]
+          }
+        },
+        {
+          "cell": "D_RA_WindTrig",
+          "completion_reason": "HORIZON_REACHED",
+          "extinguished": false,
+          "containment_time_min": null,
+          "burning_cells": 8,
+          "burned_cells": 543,
+          "suppressed_cells": 7,
+          "affected_cells": 558,
+          "suppression_actions": 16,
+          "targets_suppressed": 7,
+          "dispatch_events": 12,
+          "cooldown_events": 8,
+          "total_capacity_used": 160.0,
+          "effective_capacity": 126.0,
+          "wasted_capacity": 34.0,
+          "burning_capacity": 0.0,
+          "efficiency_pct": 78.8,
+          "replan_count": 10,
+          "wind_shift_replans_count": 1,
+          "rollout_calls": 25,
+          "fallback_steps": 0,
+          "travel_distance_m": 17545.1,
+          "wall_time_ms": 16920.1,
+          "wind_shift_steps": [
+            24
+          ],
+          "decision_steps": [
+            12,
+            18,
+            24,
+            30,
+            36,
+            42,
+            48,
+            54,
+            60,
+            66
+          ],
+          "step_24_decision": {
+            "step": 24,
+            "step_mode": "OPTIMIZED",
+            "selected_candidate_id": "cand_478934e379f3dbf9",
+            "assigned_unit_ids": [
+              "U04"
+            ],
+            "assigned_targets": [
+              [
+                24,
+                23
+              ]
+            ],
+            "warnings": [
+              "WIND_SHIFT_REPLAN_TRIGGERED: step=24, angle_delta=170.1deg, speed_delta=0.15m/s"
+            ]
+          }
+        }
+      ],
+      "reference_baselines": [
+        {
+          "cell": "REF_HoldIdle_cp",
+          "completion_reason": "HORIZON_REACHED",
+          "extinguished": false,
+          "containment_time_min": null,
+          "burning_cells": 8,
+          "burned_cells": 550,
+          "suppressed_cells": 0,
+          "affected_cells": 558,
+          "suppression_actions": 0,
+          "targets_suppressed": 0,
+          "dispatch_events": 0,
+          "cooldown_events": 0,
+          "total_capacity_used": 0.0,
+          "effective_capacity": 0.0,
+          "wasted_capacity": 0.0,
+          "burning_capacity": 0.0,
+          "efficiency_pct": null,
+          "replan_count": 0,
+          "wind_shift_replans_count": 0,
+          "rollout_calls": 0,
+          "fallback_steps": 0,
+          "travel_distance_m": 0.0,
+          "wall_time_ms": 2054.2,
+          "wind_shift_steps": [],
+          "decision_steps": [],
+          "step_24_decision": null
+        },
+        {
+          "cell": "REF_NearestFeasible_cp",
+          "completion_reason": "HORIZON_REACHED",
+          "extinguished": false,
+          "containment_time_min": null,
+          "burning_cells": 8,
+          "burned_cells": 545,
+          "suppressed_cells": 5,
+          "affected_cells": 558,
+          "suppression_actions": 17,
+          "targets_suppressed": 5,
+          "dispatch_events": 17,
+          "cooldown_events": 14,
+          "total_capacity_used": 160.0,
+          "effective_capacity": 90.0,
+          "wasted_capacity": 70.0,
+          "burning_capacity": 0.0,
+          "efficiency_pct": 56.2,
+          "replan_count": 0,
+          "wind_shift_replans_count": 0,
+          "rollout_calls": 0,
+          "fallback_steps": 0,
+          "travel_distance_m": 10322.5,
+          "wall_time_ms": 7947.2,
+          "wind_shift_steps": [],
+          "decision_steps": [],
+          "step_24_decision": null
+        },
+        {
+          "cell": "REF_RiskAware_cp",
+          "completion_reason": "HORIZON_REACHED",
+          "extinguished": false,
+          "containment_time_min": null,
+          "burning_cells": 8,
+          "burned_cells": 541,
+          "suppressed_cells": 8,
+          "affected_cells": 557,
+          "suppression_actions": 14,
+          "targets_suppressed": 8,
+          "dispatch_events": 8,
+          "cooldown_events": 8,
+          "total_capacity_used": 144.0,
+          "effective_capacity": 144.0,
+          "wasted_capacity": 0.0,
+          "burning_capacity": 0.0,
+          "efficiency_pct": 100.0,
+          "replan_count": 0,
+          "wind_shift_replans_count": 0,
+          "rollout_calls": 0,
+          "fallback_steps": 0,
+          "travel_distance_m": 6711.3,
+          "wall_time_ms": 10609.2,
+          "wind_shift_steps": [],
+          "decision_steps": [],
+          "step_24_decision": null
+        }
+      ]
+    },
+    {
+      "scenario_id": "RESOURCE_CONTAINMENT",
+      "dataset_id": "synthetic_dev_v0_1",
+      "seed": 20261219,
+      "checkpoint_step": 12,
+      "horizon_steps": 72,
+      "replan_interval_steps": 10,
+      "lookahead_steps": 6,
+      "matrix_2x2": [
+        {
+          "cell": "A_NF_Fixed",
+          "completion_reason": "HORIZON_REACHED",
+          "extinguished": false,
+          "containment_time_min": null,
+          "burning_cells": 8,
+          "burned_cells": 545,
+          "suppressed_cells": 5,
+          "affected_cells": 558,
+          "suppression_actions": 17,
+          "targets_suppressed": 5,
+          "dispatch_events": 17,
+          "cooldown_events": 14,
+          "total_capacity_used": 160.0,
+          "effective_capacity": 90.0,
+          "wasted_capacity": 70.0,
+          "burning_capacity": 0.0,
+          "efficiency_pct": 56.2,
+          "replan_count": 6,
+          "wind_shift_replans_count": 0,
+          "rollout_calls": 8,
+          "fallback_steps": 0,
+          "travel_distance_m": 10322.5,
+          "wall_time_ms": 10369.9,
+          "wind_shift_steps": [],
+          "decision_steps": [
+            20,
+            30,
+            40,
+            50,
+            60,
+            70
+          ],
+          "step_24_decision": {
+            "step": 24,
+            "step_mode": "STRIDE_FOLLOW_ON",
+            "selected_candidate_id": null,
+            "assigned_unit_ids": [],
+            "assigned_targets": [],
+            "warnings": []
+          }
+        },
+        {
+          "cell": "B_RA_Fixed",
+          "completion_reason": "HORIZON_REACHED",
+          "extinguished": false,
+          "containment_time_min": null,
+          "burning_cells": 10,
+          "burned_cells": 539,
+          "suppressed_cells": 8,
+          "affected_cells": 557,
+          "suppression_actions": 17,
+          "targets_suppressed": 8,
+          "dispatch_events": 10,
+          "cooldown_events": 9,
+          "total_capacity_used": 154.17,
+          "effective_capacity": 144.0,
+          "wasted_capacity": 10.17,
+          "burning_capacity": 0.0,
+          "efficiency_pct": 93.4,
+          "replan_count": 6,
+          "wind_shift_replans_count": 0,
+          "rollout_calls": 14,
+          "fallback_steps": 0,
+          "travel_distance_m": 11264.0,
+          "wall_time_ms": 13278.4,
+          "wind_shift_steps": [],
+          "decision_steps": [
+            20,
+            30,
+            40,
+            50,
+            60,
+            70
+          ],
+          "step_24_decision": {
+            "step": 24,
+            "step_mode": "STRIDE_FOLLOW_ON",
+            "selected_candidate_id": null,
+            "assigned_unit_ids": [],
+            "assigned_targets": [],
+            "warnings": []
+          }
+        },
+        {
+          "cell": "C_NF_WindTrig",
+          "completion_reason": "HORIZON_REACHED",
+          "extinguished": false,
+          "containment_time_min": null,
+          "burning_cells": 8,
+          "burned_cells": 545,
+          "suppressed_cells": 5,
+          "affected_cells": 558,
+          "suppression_actions": 17,
+          "targets_suppressed": 5,
+          "dispatch_events": 17,
+          "cooldown_events": 14,
+          "total_capacity_used": 160.0,
+          "effective_capacity": 90.0,
+          "wasted_capacity": 70.0,
+          "burning_capacity": 0.0,
+          "efficiency_pct": 56.2,
+          "replan_count": 7,
+          "wind_shift_replans_count": 1,
+          "rollout_calls": 8,
+          "fallback_steps": 0,
+          "travel_distance_m": 10322.5,
+          "wall_time_ms": 10265.0,
+          "wind_shift_steps": [
+            24
+          ],
+          "decision_steps": [
+            20,
+            24,
+            30,
+            40,
+            50,
+            60,
+            70
+          ],
+          "step_24_decision": {
+            "step": 24,
+            "step_mode": "TRIVIAL_SINGLE_CANDIDATE",
+            "selected_candidate_id": "cand_2e38e77b22c314a4",
+            "assigned_unit_ids": [],
+            "assigned_targets": [],
+            "warnings": [
+              "WIND_SHIFT_REPLAN_TRIGGERED: step=24, angle_delta=169.4deg, speed_delta=0.77m/s"
+            ]
+          }
+        },
+        {
+          "cell": "D_RA_WindTrig",
+          "completion_reason": "HORIZON_REACHED",
+          "extinguished": false,
+          "containment_time_min": null,
+          "burning_cells": 10,
+          "burned_cells": 539,
+          "suppressed_cells": 8,
+          "affected_cells": 557,
+          "suppression_actions": 17,
+          "targets_suppressed": 8,
+          "dispatch_events": 10,
+          "cooldown_events": 9,
+          "total_capacity_used": 154.17,
+          "effective_capacity": 144.0,
+          "wasted_capacity": 10.17,
+          "burning_capacity": 0.0,
+          "efficiency_pct": 93.4,
+          "replan_count": 7,
+          "wind_shift_replans_count": 1,
+          "rollout_calls": 14,
+          "fallback_steps": 0,
+          "travel_distance_m": 11264.0,
+          "wall_time_ms": 12884.4,
+          "wind_shift_steps": [
+            24
+          ],
+          "decision_steps": [
+            20,
+            24,
+            30,
+            40,
+            50,
+            60,
+            70
+          ],
+          "step_24_decision": {
+            "step": 24,
+            "step_mode": "TRIVIAL_SINGLE_CANDIDATE",
+            "selected_candidate_id": "cand_2e38e77b22c314a4",
+            "assigned_unit_ids": [],
+            "assigned_targets": [],
+            "warnings": [
+              "WIND_SHIFT_REPLAN_TRIGGERED: step=24, angle_delta=169.4deg, speed_delta=0.77m/s"
+            ]
+          }
+        }
+      ],
+      "reference_baselines": [
+        {
+          "cell": "REF_HoldIdle_cp",
+          "completion_reason": "HORIZON_REACHED",
+          "extinguished": false,
+          "containment_time_min": null,
+          "burning_cells": 8,
+          "burned_cells": 550,
+          "suppressed_cells": 0,
+          "affected_cells": 558,
+          "suppression_actions": 0,
+          "targets_suppressed": 0,
+          "dispatch_events": 0,
+          "cooldown_events": 0,
+          "total_capacity_used": 0.0,
+          "effective_capacity": 0.0,
+          "wasted_capacity": 0.0,
+          "burning_capacity": 0.0,
+          "efficiency_pct": null,
+          "replan_count": 0,
+          "wind_shift_replans_count": 0,
+          "rollout_calls": 0,
+          "fallback_steps": 0,
+          "travel_distance_m": 0.0,
+          "wall_time_ms": 1987.7,
+          "wind_shift_steps": [],
+          "decision_steps": [],
+          "step_24_decision": null
+        },
+        {
+          "cell": "REF_NearestFeasible_cp",
+          "completion_reason": "HORIZON_REACHED",
+          "extinguished": false,
+          "containment_time_min": null,
+          "burning_cells": 8,
+          "burned_cells": 545,
+          "suppressed_cells": 5,
+          "affected_cells": 558,
+          "suppression_actions": 17,
+          "targets_suppressed": 5,
+          "dispatch_events": 17,
+          "cooldown_events": 14,
+          "total_capacity_used": 160.0,
+          "effective_capacity": 90.0,
+          "wasted_capacity": 70.0,
+          "burning_capacity": 0.0,
+          "efficiency_pct": 56.2,
+          "replan_count": 0,
+          "wind_shift_replans_count": 0,
+          "rollout_calls": 0,
+          "fallback_steps": 0,
+          "travel_distance_m": 10322.5,
+          "wall_time_ms": 7564.0,
+          "wind_shift_steps": [],
+          "decision_steps": [],
+          "step_24_decision": null
+        },
+        {
+          "cell": "REF_RiskAware_cp",
+          "completion_reason": "HORIZON_REACHED",
+          "extinguished": false,
+          "containment_time_min": null,
+          "burning_cells": 8,
+          "burned_cells": 541,
+          "suppressed_cells": 8,
+          "affected_cells": 557,
+          "suppression_actions": 14,
+          "targets_suppressed": 8,
+          "dispatch_events": 8,
+          "cooldown_events": 8,
+          "total_capacity_used": 144.0,
+          "effective_capacity": 144.0,
+          "wasted_capacity": 0.0,
+          "burning_capacity": 0.0,
+          "efficiency_pct": 100.0,
+          "replan_count": 0,
+          "wind_shift_replans_count": 0,
+          "rollout_calls": 0,
+          "fallback_steps": 0,
+          "travel_distance_m": 6711.3,
+          "wall_time_ms": 10490.0,
+          "wind_shift_steps": [],
+          "decision_steps": [],
+          "step_24_decision": null
+        }
+      ]
+    },
+    {
+      "scenario_id": "TERRAIN_BOUNDARIES",
+      "dataset_id": "real_ooty_public_v1",
+      "seed": 20261219,
+      "checkpoint_step": 18,
+      "horizon_steps": 72,
+      "replan_interval_steps": 6,
+      "lookahead_steps": 6,
+      "matrix_2x2": [
+        {
+          "cell": "A_NF_Fixed",
+          "completion_reason": "HORIZON_REACHED",
+          "extinguished": false,
+          "containment_time_min": null,
+          "burning_cells": 53,
+          "burned_cells": 975,
+          "suppressed_cells": 10,
+          "affected_cells": 1038,
+          "suppression_actions": 36,
+          "targets_suppressed": 10,
+          "dispatch_events": 31,
+          "cooldown_events": 26,
+          "total_capacity_used": 355.0,
+          "effective_capacity": 180.0,
+          "wasted_capacity": 175.0,
+          "burning_capacity": 0.0,
+          "efficiency_pct": 50.7,
+          "replan_count": 9,
+          "wind_shift_replans_count": 0,
+          "rollout_calls": 23,
+          "fallback_steps": 0,
+          "travel_distance_m": 16429.6,
+          "wall_time_ms": 11651.5,
+          "wind_shift_steps": [],
+          "decision_steps": [
+            18,
+            24,
+            30,
+            36,
+            42,
+            48,
+            54,
+            60,
+            66
+          ],
+          "step_24_decision": {
+            "step": 24,
+            "step_mode": "OPTIMIZED",
+            "selected_candidate_id": "cand_ecdc4ccc90ad1ef1",
+            "assigned_unit_ids": [
+              "U02",
+              "U03"
+            ],
+            "assigned_targets": [
+              [
+                32,
+                21
+              ],
+              [
+                45,
+                19
+              ]
+            ],
+            "warnings": []
+          }
+        },
+        {
+          "cell": "B_RA_Fixed",
+          "completion_reason": "HORIZON_REACHED",
+          "extinguished": false,
+          "containment_time_min": null,
+          "burning_cells": 75,
+          "burned_cells": 1125,
+          "suppressed_cells": 16,
+          "affected_cells": 1216,
+          "suppression_actions": 37,
+          "targets_suppressed": 16,
+          "dispatch_events": 25,
+          "cooldown_events": 20,
+          "total_capacity_used": 355.0,
+          "effective_capacity": 288.0,
+          "wasted_capacity": 67.0,
+          "burning_capacity": 0.0,
+          "efficiency_pct": 81.1,
+          "replan_count": 9,
+          "wind_shift_replans_count": 0,
+          "rollout_calls": 12,
+          "fallback_steps": 0,
+          "travel_distance_m": 20892.4,
+          "wall_time_ms": 11303.1,
+          "wind_shift_steps": [],
+          "decision_steps": [
+            18,
+            24,
+            30,
+            36,
+            42,
+            48,
+            54,
+            60,
+            66
+          ],
+          "step_24_decision": {
+            "step": 24,
+            "step_mode": "TRIVIAL_SINGLE_CANDIDATE",
+            "selected_candidate_id": "cand_2e38e77b22c314a4",
+            "assigned_unit_ids": [],
+            "assigned_targets": [],
+            "warnings": []
+          }
+        },
+        {
+          "cell": "C_NF_WindTrig",
+          "completion_reason": "HORIZON_REACHED",
+          "extinguished": false,
+          "containment_time_min": null,
+          "burning_cells": 53,
+          "burned_cells": 975,
+          "suppressed_cells": 10,
+          "affected_cells": 1038,
+          "suppression_actions": 36,
+          "targets_suppressed": 10,
+          "dispatch_events": 31,
+          "cooldown_events": 26,
+          "total_capacity_used": 355.0,
+          "effective_capacity": 180.0,
+          "wasted_capacity": 175.0,
+          "burning_capacity": 0.0,
+          "efficiency_pct": 50.7,
+          "replan_count": 9,
+          "wind_shift_replans_count": 0,
+          "rollout_calls": 23,
+          "fallback_steps": 0,
+          "travel_distance_m": 16429.6,
+          "wall_time_ms": 12125.7,
+          "wind_shift_steps": [],
+          "decision_steps": [
+            18,
+            24,
+            30,
+            36,
+            42,
+            48,
+            54,
+            60,
+            66
+          ],
+          "step_24_decision": {
+            "step": 24,
+            "step_mode": "OPTIMIZED",
+            "selected_candidate_id": "cand_ecdc4ccc90ad1ef1",
+            "assigned_unit_ids": [
+              "U02",
+              "U03"
+            ],
+            "assigned_targets": [
+              [
+                32,
+                21
+              ],
+              [
+                45,
+                19
+              ]
+            ],
+            "warnings": []
+          }
+        },
+        {
+          "cell": "D_RA_WindTrig",
+          "completion_reason": "HORIZON_REACHED",
+          "extinguished": false,
+          "containment_time_min": null,
+          "burning_cells": 75,
+          "burned_cells": 1125,
+          "suppressed_cells": 16,
+          "affected_cells": 1216,
+          "suppression_actions": 37,
+          "targets_suppressed": 16,
+          "dispatch_events": 25,
+          "cooldown_events": 20,
+          "total_capacity_used": 355.0,
+          "effective_capacity": 288.0,
+          "wasted_capacity": 67.0,
+          "burning_capacity": 0.0,
+          "efficiency_pct": 81.1,
+          "replan_count": 9,
+          "wind_shift_replans_count": 0,
+          "rollout_calls": 12,
+          "fallback_steps": 0,
+          "travel_distance_m": 20892.4,
+          "wall_time_ms": 11513.3,
+          "wind_shift_steps": [],
+          "decision_steps": [
+            18,
+            24,
+            30,
+            36,
+            42,
+            48,
+            54,
+            60,
+            66
+          ],
+          "step_24_decision": {
+            "step": 24,
+            "step_mode": "TRIVIAL_SINGLE_CANDIDATE",
+            "selected_candidate_id": "cand_2e38e77b22c314a4",
+            "assigned_unit_ids": [],
+            "assigned_targets": [],
+            "warnings": []
+          }
+        }
+      ],
+      "reference_baselines": [
+        {
+          "cell": "REF_HoldIdle_cp",
+          "completion_reason": "HORIZON_REACHED",
+          "extinguished": false,
+          "containment_time_min": null,
+          "burning_cells": 74,
+          "burned_cells": 1156,
+          "suppressed_cells": 0,
+          "affected_cells": 1230,
+          "suppression_actions": 0,
+          "targets_suppressed": 0,
+          "dispatch_events": 0,
+          "cooldown_events": 0,
+          "total_capacity_used": 0.0,
+          "effective_capacity": 0.0,
+          "wasted_capacity": 0.0,
+          "burning_capacity": 0.0,
+          "efficiency_pct": null,
+          "replan_count": 0,
+          "wind_shift_replans_count": 0,
+          "rollout_calls": 0,
+          "fallback_steps": 0,
+          "travel_distance_m": 0.0,
+          "wall_time_ms": 2212.6,
+          "wind_shift_steps": [],
+          "decision_steps": [],
+          "step_24_decision": null
+        },
+        {
+          "cell": "REF_NearestFeasible_cp",
+          "completion_reason": "HORIZON_REACHED",
+          "extinguished": false,
+          "containment_time_min": null,
+          "burning_cells": 75,
+          "burned_cells": 1121,
+          "suppressed_cells": 9,
+          "affected_cells": 1205,
+          "suppression_actions": 35,
+          "targets_suppressed": 9,
+          "dispatch_events": 32,
+          "cooldown_events": 26,
+          "total_capacity_used": 355.0,
+          "effective_capacity": 162.0,
+          "wasted_capacity": 193.0,
+          "burning_capacity": 0.0,
+          "efficiency_pct": 45.6,
+          "replan_count": 0,
+          "wind_shift_replans_count": 0,
+          "rollout_calls": 0,
+          "fallback_steps": 0,
+          "travel_distance_m": 15829.6,
+          "wall_time_ms": 6102.3,
+          "wind_shift_steps": [],
+          "decision_steps": [],
+          "step_24_decision": null
+        },
+        {
+          "cell": "REF_RiskAware_cp",
+          "completion_reason": "HORIZON_REACHED",
+          "extinguished": false,
+          "containment_time_min": null,
+          "burning_cells": 72,
+          "burned_cells": 1132,
+          "suppressed_cells": 17,
+          "affected_cells": 1221,
+          "suppression_actions": 26,
+          "targets_suppressed": 17,
+          "dispatch_events": 17,
+          "cooldown_events": 17,
+          "total_capacity_used": 306.0,
+          "effective_capacity": 306.0,
+          "wasted_capacity": 0.0,
+          "burning_capacity": 0.0,
+          "efficiency_pct": 100.0,
+          "replan_count": 0,
+          "wind_shift_replans_count": 0,
+          "rollout_calls": 0,
+          "fallback_steps": 0,
+          "travel_distance_m": 13525.5,
+          "wall_time_ms": 15858.3,
+          "wind_shift_steps": [],
+          "decision_steps": [],
+          "step_24_decision": null
+        }
+      ]
+    }
+  ],
+  "stochastic_crn_2x2": {
+    "scenario_id": "HIGH_WIND_SPREAD_STOCHASTIC_CRN",
+    "spread_model": "StochasticNeighborBaselineSpread(spread_probability_per_step=0.22)",
+    "step_indexed_crn": true,
+    "seeds": [
+      101,
+      102,
+      103
+    ],
+    "checkpoint_step": 8,
+    "horizon_steps": 36,
+    "replan_interval_steps": 10,
+    "lookahead_steps": 4,
+    "matrix_2x2": [
+      {
+        "cell": "A_NF_Fixed",
+        "completion_reason": "HORIZON_REACHED",
+        "extinguished": false,
+        "containment_time_min": null,
+        "burning_cells": 141,
+        "burned_cells": 1291,
+        "suppressed_cells": 7,
+        "affected_cells": 1439,
+        "suppression_actions": 16,
+        "targets_suppressed": 7,
+        "dispatch_events": 13,
+        "cooldown_events": 11,
+        "total_capacity_used": 142.33,
+        "effective_capacity": 126.0,
+        "wasted_capacity": 16.33,
+        "burning_capacity": 0.0,
+        "efficiency_pct": 88.5,
+        "replan_count": 3,
+        "wind_shift_replans_count": 0,
+        "rollout_calls": 0,
+        "fallback_steps": 0,
+        "travel_distance_m": 7515.4,
+        "wall_time_ms": 5243.5,
+        "wind_shift_steps": [],
+        "decision_steps": [
+          10,
+          20,
+          30
+        ],
+        "step_24_decision": {
+          "step": 24,
+          "step_mode": "STRIDE_FOLLOW_ON",
+          "selected_candidate_id": null,
+          "assigned_unit_ids": [],
+          "assigned_targets": [],
+          "warnings": []
+        },
+        "seed": 101
+      },
+      {
+        "cell": "B_RA_Fixed",
+        "completion_reason": "HORIZON_REACHED",
+        "extinguished": false,
+        "containment_time_min": null,
+        "burning_cells": 141,
+        "burned_cells": 1291,
+        "suppressed_cells": 8,
+        "affected_cells": 1440,
+        "suppression_actions": 16,
+        "targets_suppressed": 8,
+        "dispatch_events": 11,
+        "cooldown_events": 9,
+        "total_capacity_used": 148.34,
+        "effective_capacity": 144.0,
+        "wasted_capacity": 4.34,
+        "burning_capacity": 0.0,
+        "efficiency_pct": 97.1,
+        "replan_count": 3,
+        "wind_shift_replans_count": 0,
+        "rollout_calls": 10,
+        "fallback_steps": 0,
+        "travel_distance_m": 12502.4,
+        "wall_time_ms": 8302.8,
+        "wind_shift_steps": [],
+        "decision_steps": [
+          10,
+          20,
+          30
+        ],
+        "step_24_decision": {
+          "step": 24,
+          "step_mode": "STRIDE_FOLLOW_ON",
+          "selected_candidate_id": null,
+          "assigned_unit_ids": [
+            "U02"
+          ],
+          "assigned_targets": [
+            [
+              33,
+              44
+            ]
+          ],
+          "warnings": []
+        },
+        "seed": 101
+      },
+      {
+        "cell": "C_NF_WindTrig",
+        "completion_reason": "HORIZON_REACHED",
+        "extinguished": false,
+        "containment_time_min": null,
+        "burning_cells": 141,
+        "burned_cells": 1291,
+        "suppressed_cells": 7,
+        "affected_cells": 1439,
+        "suppression_actions": 16,
+        "targets_suppressed": 7,
+        "dispatch_events": 13,
+        "cooldown_events": 11,
+        "total_capacity_used": 142.33,
+        "effective_capacity": 126.0,
+        "wasted_capacity": 16.33,
+        "burning_capacity": 0.0,
+        "efficiency_pct": 88.5,
+        "replan_count": 4,
+        "wind_shift_replans_count": 1,
+        "rollout_calls": 0,
+        "fallback_steps": 0,
+        "travel_distance_m": 7515.4,
+        "wall_time_ms": 5468.4,
+        "wind_shift_steps": [
+          24
+        ],
+        "decision_steps": [
+          10,
+          20,
+          24,
+          30
+        ],
+        "step_24_decision": {
+          "step": 24,
+          "step_mode": "TRIVIAL_SINGLE_CANDIDATE",
+          "selected_candidate_id": "cand_2e38e77b22c314a4",
+          "assigned_unit_ids": [],
+          "assigned_targets": [],
+          "warnings": [
+            "WIND_SHIFT_REPLAN_TRIGGERED: step=24, angle_delta=169.4deg, speed_delta=0.77m/s"
+          ]
+        },
+        "seed": 101
+      },
+      {
+        "cell": "D_RA_WindTrig",
+        "completion_reason": "HORIZON_REACHED",
+        "extinguished": false,
+        "containment_time_min": null,
+        "burning_cells": 141,
+        "burned_cells": 1291,
+        "suppressed_cells": 8,
+        "affected_cells": 1440,
+        "suppression_actions": 15,
+        "targets_suppressed": 8,
+        "dispatch_events": 10,
+        "cooldown_events": 8,
+        "total_capacity_used": 144.0,
+        "effective_capacity": 144.0,
+        "wasted_capacity": 0.0,
+        "burning_capacity": 0.0,
+        "efficiency_pct": 100.0,
+        "replan_count": 4,
+        "wind_shift_replans_count": 1,
+        "rollout_calls": 14,
+        "fallback_steps": 0,
+        "travel_distance_m": 13851.0,
+        "wall_time_ms": 9671.3,
+        "wind_shift_steps": [
+          24
+        ],
+        "decision_steps": [
+          10,
+          20,
+          24,
+          30
+        ],
+        "step_24_decision": {
+          "step": 24,
+          "step_mode": "OPTIMIZED",
+          "selected_candidate_id": "cand_f315d000f46afe1b",
+          "assigned_unit_ids": [
+            "U02"
+          ],
+          "assigned_targets": [
+            [
+              44,
+              29
+            ]
+          ],
+          "warnings": [
+            "WIND_SHIFT_REPLAN_TRIGGERED: step=24, angle_delta=169.4deg, speed_delta=0.77m/s"
+          ]
+        },
+        "seed": 101
+      },
+      {
+        "cell": "A_NF_Fixed",
+        "completion_reason": "HORIZON_REACHED",
+        "extinguished": false,
+        "containment_time_min": null,
+        "burning_cells": 159,
+        "burned_cells": 1171,
+        "suppressed_cells": 4,
+        "affected_cells": 1334,
+        "suppression_actions": 16,
+        "targets_suppressed": 4,
+        "dispatch_events": 14,
+        "cooldown_events": 12,
+        "total_capacity_used": 148.22,
+        "effective_capacity": 72.0,
+        "wasted_capacity": 70.79,
+        "burning_capacity": 5.43,
+        "efficiency_pct": 48.6,
+        "replan_count": 3,
+        "wind_shift_replans_count": 0,
+        "rollout_calls": 2,
+        "fallback_steps": 0,
+        "travel_distance_m": 8498.3,
+        "wall_time_ms": 5883.8,
+        "wind_shift_steps": [],
+        "decision_steps": [
+          10,
+          20,
+          30
+        ],
+        "step_24_decision": {
+          "step": 24,
+          "step_mode": "STRIDE_FOLLOW_ON",
+          "selected_candidate_id": null,
+          "assigned_unit_ids": [
+            "U04"
+          ],
+          "assigned_targets": [
+            [
+              29,
+              42
+            ]
+          ],
+          "warnings": []
+        },
+        "seed": 102
+      },
+      {
+        "cell": "B_RA_Fixed",
+        "completion_reason": "HORIZON_REACHED",
+        "extinguished": false,
+        "containment_time_min": null,
+        "burning_cells": 159,
+        "burned_cells": 1167,
+        "suppressed_cells": 8,
+        "affected_cells": 1334,
+        "suppression_actions": 15,
+        "targets_suppressed": 8,
+        "dispatch_events": 8,
+        "cooldown_events": 8,
+        "total_capacity_used": 144.0,
+        "effective_capacity": 144.0,
+        "wasted_capacity": 0.0,
+        "burning_capacity": 0.0,
+        "efficiency_pct": 100.0,
+        "replan_count": 3,
+        "wind_shift_replans_count": 0,
+        "rollout_calls": 2,
+        "fallback_steps": 0,
+        "travel_distance_m": 12153.9,
+        "wall_time_ms": 6507.8,
+        "wind_shift_steps": [],
+        "decision_steps": [
+          10,
+          20,
+          30
+        ],
+        "step_24_decision": {
+          "step": 24,
+          "step_mode": "STRIDE_FOLLOW_ON",
+          "selected_candidate_id": null,
+          "assigned_unit_ids": [
+            "U02"
+          ],
+          "assigned_targets": [
+            [
+              39,
+              26
+            ]
+          ],
+          "warnings": []
+        },
+        "seed": 102
+      },
+      {
+        "cell": "C_NF_WindTrig",
+        "completion_reason": "HORIZON_REACHED",
+        "extinguished": false,
+        "containment_time_min": null,
+        "burning_cells": 160,
+        "burned_cells": 1151,
+        "suppressed_cells": 5,
+        "affected_cells": 1316,
+        "suppression_actions": 17,
+        "targets_suppressed": 5,
+        "dispatch_events": 14,
+        "cooldown_events": 11,
+        "total_capacity_used": 160.0,
+        "effective_capacity": 90.0,
+        "wasted_capacity": 64.57,
+        "burning_capacity": 5.43,
+        "efficiency_pct": 56.2,
+        "replan_count": 4,
+        "wind_shift_replans_count": 1,
+        "rollout_calls": 6,
+        "fallback_steps": 0,
+        "travel_distance_m": 8474.0,
+        "wall_time_ms": 6747.0,
+        "wind_shift_steps": [
+          24
+        ],
+        "decision_steps": [
+          10,
+          20,
+          24,
+          30
+        ],
+        "step_24_decision": {
+          "step": 24,
+          "step_mode": "OPTIMIZED",
+          "selected_candidate_id": "cand_c0c40d0cf78bf32e",
+          "assigned_unit_ids": [
+            "U04"
+          ],
+          "assigned_targets": [
+            [
+              31,
+              44
+            ]
+          ],
+          "warnings": [
+            "WIND_SHIFT_REPLAN_TRIGGERED: step=24, angle_delta=169.4deg, speed_delta=0.77m/s"
+          ]
+        },
+        "seed": 102
+      },
+      {
+        "cell": "D_RA_WindTrig",
+        "completion_reason": "HORIZON_REACHED",
+        "extinguished": false,
+        "containment_time_min": null,
+        "burning_cells": 159,
+        "burned_cells": 1167,
+        "suppressed_cells": 8,
+        "affected_cells": 1334,
+        "suppression_actions": 14,
+        "targets_suppressed": 8,
+        "dispatch_events": 8,
+        "cooldown_events": 8,
+        "total_capacity_used": 144.0,
+        "effective_capacity": 144.0,
+        "wasted_capacity": 0.0,
+        "burning_capacity": 0.0,
+        "efficiency_pct": 100.0,
+        "replan_count": 4,
+        "wind_shift_replans_count": 1,
+        "rollout_calls": 6,
+        "fallback_steps": 0,
+        "travel_distance_m": 12971.1,
+        "wall_time_ms": 7186.6,
+        "wind_shift_steps": [
+          24
+        ],
+        "decision_steps": [
+          10,
+          20,
+          24,
+          30
+        ],
+        "step_24_decision": {
+          "step": 24,
+          "step_mode": "OPTIMIZED",
+          "selected_candidate_id": "cand_be8c1e5e3008a31a",
+          "assigned_unit_ids": [
+            "U02"
+          ],
+          "assigned_targets": [
+            [
+              31,
+              44
+            ]
+          ],
+          "warnings": [
+            "WIND_SHIFT_REPLAN_TRIGGERED: step=24, angle_delta=169.4deg, speed_delta=0.77m/s"
+          ]
+        },
+        "seed": 102
+      },
+      {
+        "cell": "A_NF_Fixed",
+        "completion_reason": "HORIZON_REACHED",
+        "extinguished": false,
+        "containment_time_min": null,
+        "burning_cells": 167,
+        "burned_cells": 1379,
+        "suppressed_cells": 4,
+        "affected_cells": 1550,
+        "suppression_actions": 14,
+        "targets_suppressed": 4,
+        "dispatch_events": 15,
+        "cooldown_events": 11,
+        "total_capacity_used": 148.21,
+        "effective_capacity": 72.0,
+        "wasted_capacity": 76.21,
+        "burning_capacity": 0.0,
+        "efficiency_pct": 48.6,
+        "replan_count": 3,
+        "wind_shift_replans_count": 0,
+        "rollout_calls": 6,
+        "fallback_steps": 0,
+        "travel_distance_m": 8039.7,
+        "wall_time_ms": 7481.2,
+        "wind_shift_steps": [],
+        "decision_steps": [
+          10,
+          20,
+          30
+        ],
+        "step_24_decision": {
+          "step": 24,
+          "step_mode": "STRIDE_FOLLOW_ON",
+          "selected_candidate_id": null,
+          "assigned_unit_ids": [],
+          "assigned_targets": [],
+          "warnings": []
+        },
+        "seed": 103
+      },
+      {
+        "cell": "B_RA_Fixed",
+        "completion_reason": "HORIZON_REACHED",
+        "extinguished": false,
+        "containment_time_min": null,
+        "burning_cells": 167,
+        "burned_cells": 1375,
+        "suppressed_cells": 8,
+        "affected_cells": 1550,
+        "suppression_actions": 16,
+        "targets_suppressed": 8,
+        "dispatch_events": 8,
+        "cooldown_events": 8,
+        "total_capacity_used": 144.0,
+        "effective_capacity": 144.0,
+        "wasted_capacity": 0.0,
+        "burning_capacity": 0.0,
+        "efficiency_pct": 100.0,
+        "replan_count": 3,
+        "wind_shift_replans_count": 0,
+        "rollout_calls": 2,
+        "fallback_steps": 0,
+        "travel_distance_m": 10198.3,
+        "wall_time_ms": 6502.8,
+        "wind_shift_steps": [],
+        "decision_steps": [
+          10,
+          20,
+          30
+        ],
+        "step_24_decision": {
+          "step": 24,
+          "step_mode": "STRIDE_FOLLOW_ON",
+          "selected_candidate_id": null,
+          "assigned_unit_ids": [
+            "U02",
+            "U04"
+          ],
+          "assigned_targets": [
+            [
+              26,
+              47
+            ],
+            [
+              42,
+              22
+            ]
+          ],
+          "warnings": []
+        },
+        "seed": 103
+      },
+      {
+        "cell": "C_NF_WindTrig",
+        "completion_reason": "HORIZON_REACHED",
+        "extinguished": false,
+        "containment_time_min": null,
+        "burning_cells": 167,
+        "burned_cells": 1379,
+        "suppressed_cells": 4,
+        "affected_cells": 1550,
+        "suppression_actions": 14,
+        "targets_suppressed": 4,
+        "dispatch_events": 15,
+        "cooldown_events": 11,
+        "total_capacity_used": 148.21,
+        "effective_capacity": 72.0,
+        "wasted_capacity": 76.21,
+        "burning_capacity": 0.0,
+        "efficiency_pct": 48.6,
+        "replan_count": 4,
+        "wind_shift_replans_count": 1,
+        "rollout_calls": 6,
+        "fallback_steps": 0,
+        "travel_distance_m": 8039.7,
+        "wall_time_ms": 7197.7,
+        "wind_shift_steps": [
+          24
+        ],
+        "decision_steps": [
+          10,
+          20,
+          24,
+          30
+        ],
+        "step_24_decision": {
+          "step": 24,
+          "step_mode": "TRIVIAL_SINGLE_CANDIDATE",
+          "selected_candidate_id": "cand_2e38e77b22c314a4",
+          "assigned_unit_ids": [],
+          "assigned_targets": [],
+          "warnings": [
+            "WIND_SHIFT_REPLAN_TRIGGERED: step=24, angle_delta=169.4deg, speed_delta=0.77m/s"
+          ]
+        },
+        "seed": 103
+      },
+      {
+        "cell": "D_RA_WindTrig",
+        "completion_reason": "HORIZON_REACHED",
+        "extinguished": false,
+        "containment_time_min": null,
+        "burning_cells": 167,
+        "burned_cells": 1374,
+        "suppressed_cells": 8,
+        "affected_cells": 1549,
+        "suppression_actions": 14,
+        "targets_suppressed": 8,
+        "dispatch_events": 8,
+        "cooldown_events": 8,
+        "total_capacity_used": 144.0,
+        "effective_capacity": 144.0,
+        "wasted_capacity": 0.0,
+        "burning_capacity": 0.0,
+        "efficiency_pct": 100.0,
+        "replan_count": 4,
+        "wind_shift_replans_count": 1,
+        "rollout_calls": 6,
+        "fallback_steps": 0,
+        "travel_distance_m": 9174.0,
+        "wall_time_ms": 7592.3,
+        "wind_shift_steps": [
+          24
+        ],
+        "decision_steps": [
+          10,
+          20,
+          24,
+          30
+        ],
+        "step_24_decision": {
+          "step": 24,
+          "step_mode": "OPTIMIZED",
+          "selected_candidate_id": "cand_c87e27e4d26cbb69",
+          "assigned_unit_ids": [
+            "U02",
+            "U04"
+          ],
+          "assigned_targets": [
+            [
+              22,
+              43
+            ],
+            [
+              36,
+              20
+            ]
+          ],
+          "warnings": [
+            "WIND_SHIFT_REPLAN_TRIGGERED: step=24, angle_delta=169.4deg, speed_delta=0.77m/s"
+          ]
+        },
+        "seed": 103
+      }
+    ]
+  },
+  "live_execute_parity": {
+    "session_id": "sim_sess_61de7d21f1f2",
+    "scenario_id": "HIGH_WIND_SPREAD",
+    "horizon_steps": 36,
+    "policy_mode": "rolling_horizon",
+    "exact_live_vs_bundle_match": true,
+    "live_final_metrics": {
+      "burning_cells": 39,
+      "burned_cells": 305,
+      "suppressed_cells": 8,
+      "total_affected_cells": 352,
+      "burned_area_ha": 305.0,
+      "suppressed_area_ha": 8.0,
+      "suppression_capacity_consumed_units": 144.0,
+      "targets_suppressed_count": 8,
+      "fuel_consumed_mass_kg_informational": 4472759.2,
+      "fuel_mass_within_tolerance": true,
+      "fuel_mass_conservation_error_kg": 0.0
+    },
+    "bundle_rh_final_metrics": {
+      "burning_cells": 39,
+      "burned_cells": 305,
+      "suppressed_cells": 8,
+      "total_affected_cells": 352,
+      "burned_area_ha": 305.0,
+      "suppressed_area_ha": 8.0,
+      "suppression_capacity_consumed_units": 144.0,
+      "targets_suppressed_count": 8,
+      "fuel_consumed_mass_kg_informational": 4472759.2,
+      "fuel_mass_within_tolerance": true,
+      "fuel_mass_conservation_error_kg": 0.0
+    },
+    "live_diagnostics": {
+      "effective_capacity_units": 144.0,
+      "wasted_capacity_on_burned_units": 0.0,
+      "capacity_on_burning_units": 0.0,
+      "total_capacity_tracked_units": 144.0,
+      "capacity_efficiency_pct": 100.0,
+      "total_travel_distance_m": 8439.7,
+      "dispatch_events": 8,
+      "cooldown_events": 8,
+      "replan_count": 4,
+      "wind_shift_replans_count": 1,
+      "optimization_steps_executed": 4,
+      "fallback_steps_count": 0,
+      "total_rollout_calls_executed": 18
+    },
+    "bundle_rh_diagnostics": {
+      "effective_capacity_units": 144.0,
+      "wasted_capacity_on_burned_units": 0.0,
+      "capacity_on_burning_units": 0.0,
+      "total_capacity_tracked_units": 144.0,
+      "capacity_efficiency_pct": 100.0,
+      "total_travel_distance_m": 8439.7,
+      "dispatch_events": 8,
+      "cooldown_events": 8,
+      "replan_count": 4,
+      "wind_shift_replans_count": 1,
+      "optimization_steps_executed": 4,
+      "fallback_steps_count": 0,
+      "total_rollout_calls_executed": 18
+    },
+    "live_events_around_step_24": [
+      {
+        "step": 23,
+        "elapsed_minutes": 230.0,
+        "type": "ASSIGNMENT_CREATED",
+        "unit_id": "U02",
+        "position": [
+          21,
+          32
+        ],
+        "target_cell": [
+          24,
+          34
+        ],
+        "engagement_cell": [
+          23,
+          33
+        ],
+        "reason": "RISK_AWARE_FRONT (score=0.591, risk=6.000, eta_min=1.15, dist_m=241.4, finishable=True)"
+      },
+      {
+        "step": 23,
+        "elapsed_minutes": 231.1,
+        "type": "AGENT_ARRIVED",
+        "unit_id": "U02",
+        "position": [
+          23,
+          33
+        ],
+        "target_cell": [
+          24,
+          34
+        ],
+        "engagement_cell": [
+          23,
+          33
+        ],
+        "reason": "REACHED_ENGAGEMENT_LOCATION"
+      },
+      {
+        "step": 23,
+        "elapsed_minutes": 231.1,
+        "type": "SUPPRESSION_STARTED",
+        "unit_id": "U02",
+        "position": [
+          23,
+          33
+        ],
+        "target_cell": [
+          24,
+          34
+        ],
+        "engagement_cell": [
+          23,
+          33
+        ],
+        "reason": "ENGAGEMENT_ACTIVE_POST_ARRIVAL"
+      },
+      {
+        "step": 24,
+        "elapsed_minutes": 240.1,
+        "type": "TARGET_SUPPRESSED",
+        "unit_id": "U02",
+        "position": [
+          23,
+          33
+        ],
+        "target_cell": [
+          24,
+          34
+        ],
+        "engagement_cell": [
+          23,
+          33
+        ],
+        "reason": "EFFORT_THRESHOLD_REACHED"
+      },
+      {
+        "step": 24,
+        "elapsed_minutes": 240.1,
+        "type": "COOLDOWN_STARTED",
+        "unit_id": "U02",
+        "position": [
+          23,
+          33
+        ],
+        "target_cell": [
+          24,
+          34
+        ],
+        "engagement_cell": [
+          23,
+          33
+        ],
+        "reason": "TARGET_SUPPRESSED"
+      },
+      {
+        "step": 25,
+        "elapsed_minutes": 250.0,
+        "type": "ASSIGNMENT_CREATED",
+        "unit_id": "U04",
+        "position": [
+          31,
+          30
+        ],
+        "target_cell": [
+          32,
+          28
+        ],
+        "engagement_cell": [
+          31,
+          29
+        ],
+        "reason": "RISK_AWARE_FRONT (score=0.679, risk=7.146, eta_min=0.52, dist_m=100.0, finishable=True)"
+      },
+      {
+        "step": 25,
+        "elapsed_minutes": 250.5,
+        "type": "AGENT_ARRIVED",
+        "unit_id": "U04",
+        "position": [
+          31,
+          29
+        ],
+        "target_cell": [
+          32,
+          28
+        ],
+        "engagement_cell": [
+          31,
+          29
+        ],
+        "reason": "REACHED_ENGAGEMENT_LOCATION"
+      },
+      {
+        "step": 25,
+        "elapsed_minutes": 250.5,
+        "type": "SUPPRESSION_STARTED",
+        "unit_id": "U04",
+        "position": [
+          31,
+          29
+        ],
+        "target_cell": [
+          32,
+          28
+        ],
+        "engagement_cell": [
+          31,
+          29
+        ],
+        "reason": "ENGAGEMENT_ACTIVE_POST_ARRIVAL"
+      },
+      {
+        "step": 26,
+        "elapsed_minutes": 260.5,
+        "type": "TARGET_SUPPRESSED",
+        "unit_id": "U04",
+        "position": [
+          31,
+          29
+        ],
+        "target_cell": [
+          32,
+          28
+        ],
+        "engagement_cell": [
+          31,
+          29
+        ],
+        "reason": "EFFORT_THRESHOLD_REACHED"
+      },
+      {
+        "step": 26,
+        "elapsed_minutes": 260.5,
+        "type": "COOLDOWN_STARTED",
+        "unit_id": "U04",
+        "position": [
+          31,
+          29
+        ],
+        "target_cell": [
+          32,
+          28
+        ],
+        "engagement_cell": [
+          31,
+          29
+        ],
+        "reason": "TARGET_SUPPRESSED"
+      }
+    ],
+    "live_routes_count": 8,
+    "bundle_rh_routes_count": 8
+  }
+}

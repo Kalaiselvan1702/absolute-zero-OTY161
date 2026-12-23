@@ -1,0 +1,37 @@
+{
+  "bootLoaded": true,
+  "modalA11y": {
+    "focusInsideOnOpen": true,
+    "focusAfterShiftTab": {
+      "inDialog": true,
+      "text": "Inspect Real Terrain"
+    },
+    "focusAfterEsc": "Scenarios",
+    "stepBeforeModalR": "Step 14/72",
+    "stepAfterModalR": "Step 14/72",
+    "rBlocked": true
+  },
+  "planHasDeltas": true,
+  "chartsHasEndDelta": true,
+  "intelChecks": {
+    "hasAdvisoryOnlyLabel": true,
+    "hasHumanToggle": true,
+    "hasLowConf": true,
+    "hasPriorOnly": true
+  },
+  "stepAfterIntelR": "Step 14/72",
+  "intelRBlocked": true,
+  "modeBChartsCopyOk": true,
+  "mobileModeC": {
+    "overflow": 0,
+    "zoomBtnBottom": 692.25,
+    "navTop": 678.171875,
+    "clipped": true,
+    "iconInline": true
+  },
+  "overflow1024": 0,
+  "overflow768": 0,
+  "consoleErrors": [],
+  "failedRequests": [],
+  "disconnectedShown": true
+}

@@ -1,0 +1,227 @@
+{
+  "schema_version": "blackout_forecast_v1",
+  "generated_utc": "2026-12-22T20:22:31.456504+00:00",
+  "dataset_id": "blackout_64x64_100m",
+  "grid_rows": 64,
+  "grid_cols": 64,
+  "cell_size_m": 100,
+  "burnable_mask_sha256": "0dd40aebe85c4dadadea2797df78f0b91e77c64337e1270ffcad3f047efd0f04",
+  "evaluation_truth_exposed": false,
+  "current_state_readiness": "LOW_CONFIDENCE",
+  "forecast_model_selected": "prior",
+  "forecast_readiness": "PRIOR_ONLY",
+  "advisory_version": "blackout_belief_aware_advisory_v1",
+  "future_active_burning_status": "NOT_DIRECTLY_LABELLED / NOT_VALIDATED",
+  "scenarios": [
+    "CAL01",
+    "BLIND01",
+    "BLIND02"
+  ],
+  "checkpoints": [
+    18,
+    30,
+    42,
+    54,
+    66
+  ],
+  "units": [
+    {
+      "unit_id": "U1",
+      "start_cell": "C0000",
+      "start_row": 63,
+      "start_col": 0,
+      "speed_m_per_min": 90.0,
+      "capacity_cells": 8,
+      "cooldown_min": 30.0
+    },
+    {
+      "unit_id": "U2",
+      "start_cell": "C0063",
+      "start_row": 63,
+      "start_col": 63,
+      "speed_m_per_min": 80.0,
+      "capacity_cells": 10,
+      "cooldown_min": 40.0
+    },
+    {
+      "unit_id": "U3",
+      "start_cell": "C4032",
+      "start_row": 0,
+      "start_col": 0,
+      "speed_m_per_min": 70.0,
+      "capacity_cells": 12,
+      "cooldown_min": 45.0
+    },
+    {
+      "unit_id": "U4",
+      "start_cell": "C4095",
+      "start_row": 0,
+      "start_col": 63,
+      "speed_m_per_min": 100.0,
+      "capacity_cells": 6,
+      "cooldown_min": 25.0
+    },
+    {
+      "unit_id": "U5",
+      "start_cell": "C0032",
+      "start_row": 63,
+      "start_col": 32,
+      "speed_m_per_min": 60.0,
+      "capacity_cells": 14,
+      "cooldown_min": 50.0
+    },
+    {
+      "unit_id": "U6",
+      "start_cell": "C2048",
+      "start_row": 31,
+      "start_col": 0,
+      "speed_m_per_min": 85.0,
+      "capacity_cells": 9,
+      "cooldown_min": 35.0
+    }
+  ],
+  "entries": [
+    {
+      "scenario_id": "CAL01",
+      "checkpoint_step": 18,
+      "checkpoint_minute": 180,
+      "is_blind_scenario": false,
+      "file": "fixtures/blackout/CAL01_T18.json",
+      "eligible_thermal_packets": 4948,
+      "eligible_weather_packets": 357
+    },
+    {
+      "scenario_id": "CAL01",
+      "checkpoint_step": 30,
+      "checkpoint_minute": 300,
+      "is_blind_scenario": false,
+      "file": "fixtures/blackout/CAL01_T30.json",
+      "eligible_thermal_packets": 7851,
+      "eligible_weather_packets": 530
+    },
+    {
+      "scenario_id": "CAL01",
+      "checkpoint_step": 42,
+      "checkpoint_minute": 420,
+      "is_blind_scenario": false,
+      "file": "fixtures/blackout/CAL01_T42.json",
+      "eligible_thermal_packets": 10666,
+      "eligible_weather_packets": 704
+    },
+    {
+      "scenario_id": "CAL01",
+      "checkpoint_step": 54,
+      "checkpoint_minute": 540,
+      "is_blind_scenario": false,
+      "file": "fixtures/blackout/CAL01_T54.json",
+      "eligible_thermal_packets": 13821,
+      "eligible_weather_packets": 913
+    },
+    {
+      "scenario_id": "CAL01",
+      "checkpoint_step": 66,
+      "checkpoint_minute": 660,
+      "is_blind_scenario": false,
+      "file": "fixtures/blackout/CAL01_T66.json",
+      "eligible_thermal_packets": 17128,
+      "eligible_weather_packets": 1144
+    },
+    {
+      "scenario_id": "BLIND01",
+      "checkpoint_step": 18,
+      "checkpoint_minute": 180,
+      "is_blind_scenario": true,
+      "file": "fixtures/blackout/BLIND01_T18.json",
+      "eligible_thermal_packets": 4973,
+      "eligible_weather_packets": 342
+    },
+    {
+      "scenario_id": "BLIND01",
+      "checkpoint_step": 30,
+      "checkpoint_minute": 300,
+      "is_blind_scenario": true,
+      "file": "fixtures/blackout/BLIND01_T30.json",
+      "eligible_thermal_packets": 7980,
+      "eligible_weather_packets": 513
+    },
+    {
+      "scenario_id": "BLIND01",
+      "checkpoint_step": 42,
+      "checkpoint_minute": 420,
+      "is_blind_scenario": true,
+      "file": "fixtures/blackout/BLIND01_T42.json",
+      "eligible_thermal_packets": 10683,
+      "eligible_weather_packets": 700
+    },
+    {
+      "scenario_id": "BLIND01",
+      "checkpoint_step": 54,
+      "checkpoint_minute": 540,
+      "is_blind_scenario": true,
+      "file": "fixtures/blackout/BLIND01_T54.json",
+      "eligible_thermal_packets": 13853,
+      "eligible_weather_packets": 895
+    },
+    {
+      "scenario_id": "BLIND01",
+      "checkpoint_step": 66,
+      "checkpoint_minute": 660,
+      "is_blind_scenario": true,
+      "file": "fixtures/blackout/BLIND01_T66.json",
+      "eligible_thermal_packets": 17105,
+      "eligible_weather_packets": 1123
+    },
+    {
+      "scenario_id": "BLIND02",
+      "checkpoint_step": 18,
+      "checkpoint_minute": 180,
+      "is_blind_scenario": true,
+      "file": "fixtures/blackout/BLIND02_T18.json",
+      "eligible_thermal_packets": 4971,
+      "eligible_weather_packets": 337
+    },
+    {
+      "scenario_id": "BLIND02",
+      "checkpoint_step": 30,
+      "checkpoint_minute": 300,
+      "is_blind_scenario": true,
+      "file": "fixtures/blackout/BLIND02_T30.json",
+      "eligible_thermal_packets": 7973,
+      "eligible_weather_packets": 515
+    },
+    {
+      "scenario_id": "BLIND02",
+      "checkpoint_step": 42,
+      "checkpoint_minute": 420,
+      "is_blind_scenario": true,
+      "file": "fixtures/blackout/BLIND02_T42.json",
+      "eligible_thermal_packets": 10727,
+      "eligible_weather_packets": 689
+    },
+    {
+      "scenario_id": "BLIND02",
+      "checkpoint_step": 54,
+      "checkpoint_minute": 540,
+      "is_blind_scenario": true,
+      "file": "fixtures/blackout/BLIND02_T54.json",
+      "eligible_thermal_packets": 13867,
+      "eligible_weather_packets": 892
+    },
+    {
+      "scenario_id": "BLIND02",
+      "checkpoint_step": 66,
+      "checkpoint_minute": 660,
+      "is_blind_scenario": true,
+      "file": "fixtures/blackout/BLIND02_T66.json",
+      "eligible_thermal_packets": 17104,
+      "eligible_weather_packets": 1133
+    }
+  ],
+  "limitations": [
+    "Synthetic benchmark dataset \u2014 NOT field-calibrated Ooty wildfire prediction.",
+    "No BLIND01/BLIND02 evaluation labels exist; blind outputs carry zero fabricated metrics.",
+    "Future active-burning at +30/+60m is not directly labelled and remains unavailable.",
+    "Phase 3 advisory assignments are non-mutating and do not alter Phase 7.3 dispatch.",
+    "Cells with thermal_source_count == 0 represent unobserved areas, NOT zero fire risk."
+  ]
+}

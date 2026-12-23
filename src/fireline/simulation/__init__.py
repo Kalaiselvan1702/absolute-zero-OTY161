@@ -20,8 +20,11 @@ from fireline.simulation.checkpoint import (
 )
 from fireline.simulation.engine import (
     SimulationResult,
+    advance_checkpoint_one_step,
     capture_simulation_checkpoint,
     continue_simulation_from_checkpoint,
+    prepare_stage1_checkpoint,
+    project_causal_decision_checkpoint,
     run_simulation,
     run_simulation_from_checkpoint,
 )
@@ -144,6 +147,7 @@ __all__ = [
     "SpreadModel",
     "SpreadProposal",
     "StochasticNeighborBaselineSpread",
+    "advance_checkpoint_one_step",
     "apply_controlled_layer_override",
     "apply_controlled_weather_override",
     "assess_physics_capabilities",
@@ -171,6 +175,8 @@ __all__ = [
     "initialize_simulation_state",
     "integrate_interval_fuel_consumption",
     "is_legal_transition",
+    "prepare_stage1_checkpoint",
+    "project_causal_decision_checkpoint",
     "resolve_step_ignitions",
     "run_sensitivity_analysis",
     "run_simulation",

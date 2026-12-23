@@ -1,6 +1,7 @@
 """Multi-agent orchestration controller integrated with the 10-minute fire loop."""
 from __future__ import annotations
 
+import inspect
 import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -698,6 +699,19 @@ class MultiAgentController:
             )
             plan = forced_dispatch_plan
         else:
+            extra_kwargs: dict[str, Any] = {}
+            try:
+                sig_params = inspect.signature(self.dispatch_policy.plan_dispatch).parameters
+                if "burnout_elapsed_minutes_fn" in sig_params or any(
+                    p.kind == inspect.Parameter.VAR_KEYWORD for p in sig_params.values()
+                ):
+                    extra_kwargs["burnout_elapsed_minutes_fn"] = burnout_map
+                if "suppression_effort_grid" in sig_params or any(
+                    p.kind == inspect.Parameter.VAR_KEYWORD for p in sig_params.values()
+                ):
+                    extra_kwargs["suppression_effort_grid"] = self.suppression_effort
+            except (TypeError, ValueError):
+                pass
             plan = self.dispatch_policy.plan_dispatch(
                 self.states,
                 sim_state,
@@ -706,6 +720,7 @@ class MultiAgentController:
                 elapsed_minutes=elapsed_start,
                 traversability_policy=self.config.traversability,
                 required_effort_fn=req_effort_map,
+                **extra_kwargs,
             )
         for rej in plan.rejections:
             new_events.append(

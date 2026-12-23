@@ -1,0 +1,155 @@
+{
+  "fireline_version": "0.6.0",
+  "exported_at_utc": "2026-12-22T16:55:18.205120+00:00",
+  "generator": "frontend/scripts/export_fixtures.py (read-only Python invocation)",
+  "dataset_status": "SYNTHETIC_DEVELOPMENT_DATASET",
+  "grid_shape": [
+    64,
+    64
+  ],
+  "cell_size_m": 100.0,
+  "horizon_steps": 72,
+  "step_minutes": 10,
+  "total_area_ha": 4096.0,
+  "non_claims": [
+    "No calibrated Ooty/Nilgiris wildfire accuracy claim.",
+    "No operational field-readiness or certification claim (operational_certification = False).",
+    "No global multi-step optimality claim (Phase 7.2 evaluates bounded first-step candidates).",
+    "Phase 7.3 rolling-horizon optimization is NOT implemented.",
+    "Heuristic ignition risk (0\u2013100) is NOT a calibrated probability.",
+    "Asset exposure is honestly UNAVAILABLE (never zeroed); fuel mass is informational only.",
+    "No lives-saved or monetary damage-prevented claims."
+  ],
+  "terrain_file": "fixtures/terrain.json",
+  "scenarios": [
+    {
+      "scenario_id": "S01_SINGLE_IGNITION",
+      "display_name": "S01 \u00b7 Single Central Ignition",
+      "short_name": "S01 Central",
+      "description": "Single central ignition under evolving regional weather.",
+      "is_demo_variant": false,
+      "has_raw_anomaly": false,
+      "has_optimization": true,
+      "run_count": 3,
+      "max_steps": 72,
+      "ignition_count": 1,
+      "file": "fixtures/scenarios/S01_SINGLE_IGNITION.json",
+      "dataset_id": "synthetic_dev_v0_1"
+    },
+    {
+      "scenario_id": "S02_WIND_SHIFT",
+      "display_name": "S02 \u00b7 Wind Shift (Step 24)",
+      "short_name": "S02 Wind Shift",
+      "description": "Single ignition with regional wind direction shifting sharply after step 24.",
+      "is_demo_variant": false,
+      "has_raw_anomaly": false,
+      "has_optimization": true,
+      "run_count": 3,
+      "max_steps": 72,
+      "ignition_count": 1,
+      "file": "fixtures/scenarios/S02_WIND_SHIFT.json",
+      "dataset_id": "synthetic_dev_v0_1"
+    },
+    {
+      "scenario_id": "S03_DRY_FUEL",
+      "display_name": "S03 \u00b7 Dry Fuel Sensitivity (\u00d70.70)",
+      "short_name": "S03 Dry Fuel",
+      "description": "Drier-fuel sensitivity case with configured moisture multiplier 0.70. In the raw synthetic dev grid, ignition (40,20) burns out before propagating.",
+      "is_demo_variant": false,
+      "has_raw_anomaly": false,
+      "has_optimization": false,
+      "run_count": 2,
+      "max_steps": 1,
+      "ignition_count": 1,
+      "file": "fixtures/scenarios/S03_DRY_FUEL.json",
+      "dataset_id": "synthetic_dev_v0_1"
+    },
+    {
+      "scenario_id": "S04_MULTI_IGNITION_CORRECTED_DEMO",
+      "display_name": "S04 \u00b7 Multi-Ignition (Corrected Demo)",
+      "short_name": "S04 Multi-Ign",
+      "description": "Two staggered ignitions exercising multi-agent coordination across the water corridor. Uses the repository's documented corrected demo variant.",
+      "is_demo_variant": true,
+      "has_raw_anomaly": true,
+      "has_optimization": true,
+      "run_count": 3,
+      "max_steps": 72,
+      "ignition_count": 2,
+      "file": "fixtures/scenarios/S04_MULTI_IGNITION_CORRECTED_DEMO.json",
+      "dataset_id": "synthetic_dev_v0_1"
+    },
+    {
+      "scenario_id": "REAL_OOTY_SW_ESTIMATED_DEMO",
+      "dataset_id": "real_ooty_public_v1",
+      "display_name": "Mode C \u00b7 Real Ooty (Est. Fuel/Weather Demo)",
+      "short_name": "Ooty Real Demo",
+      "description": "Real Copernicus DEM + ESA WorldCover 2021 masks with EXPLICIT_ESTIMATED fuel/weather.",
+      "is_demo_variant": true,
+      "has_raw_anomaly": false,
+      "has_optimization": false,
+      "run_count": 3,
+      "max_steps": 72,
+      "ignition_count": 1,
+      "file": "fixtures/scenarios/REAL_OOTY_SW_ESTIMATED_DEMO.json"
+    }
+  ],
+  "datasets": {
+    "synthetic_dev_v0_1": {
+      "label": "Mode A \u00b7 Synthetic Development Dataset",
+      "mode": "MODE_A_SYNTHETIC",
+      "terrain_file": "fixtures/terrain.json",
+      "identity": {
+        "dataset_id": "synthetic_dev_v0_1",
+        "dataset_status": "SYNTHETIC_DEVELOPMENT_DATASET",
+        "provenance_kind": "SYNTHETIC",
+        "grid_rows": 64,
+        "grid_cols": 64,
+        "cell_size_m": 100.0,
+        "crs": "EPSG:32643",
+        "transform": [
+          100.0,
+          0.0,
+          681732.7343681813,
+          0.0,
+          -100.0,
+          1265055.212027999
+        ],
+        "landcover_source": "synthetic_dev_generator_seed_20261219",
+        "burnable_mask_sha256": "9f928f90c0903906",
+        "water_mask_sha256": "2aa6fecca279976f",
+        "burnable_count": 3904,
+        "non_burnable_count": 192,
+        "water_count": 127
+      }
+    },
+    "real_ooty_public_v1": {
+      "label": "Mode B/C \u00b7 Real Ooty (Copernicus DEM + ESA WorldCover 2021)",
+      "mode": "MODE_BC_REAL_OOTY",
+      "terrain_file": "fixtures/real_ooty_terrain.json",
+      "basemap_file": "fixtures/real_ooty_basemap.png",
+      "identity": {
+        "dataset_id": "real_ooty_public_v1",
+        "dataset_status": "REAL_PARTIAL_PUBLIC_LAYERS",
+        "provenance_kind": "MEASURED",
+        "grid_rows": 64,
+        "grid_cols": 64,
+        "cell_size_m": 100.0,
+        "crs": "EPSG:32643",
+        "transform": [
+          100.0,
+          0.0,
+          681732.7343681813,
+          0.0,
+          -100.0,
+          1265055.212027999
+        ],
+        "landcover_source": "ESA_WorldCover_2021_v200_aligned_EPSG32643",
+        "burnable_mask_sha256": "10f9aa0cc1bf5133",
+        "water_mask_sha256": "334488bbb5d42bd8",
+        "burnable_count": 3390,
+        "non_burnable_count": 706,
+        "water_count": 22
+      }
+    }
+  }
+}

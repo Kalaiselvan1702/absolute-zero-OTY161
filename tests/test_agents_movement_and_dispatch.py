@@ -142,3 +142,149 @@ def test_nearest_feasible_dispatch_exclusions_ties_and_multi_targets() -> None:
     assert by_unit["U_TIE_A"].target.fire_cell == (5, 6)
     assert by_unit["U_TIE_B"].target.fire_cell == (8, 8)
     assert len({d.target.fire_cell for d in plan.decisions}) == 2
+
+
+def test_nearest_feasible_direct_target_never_transits_unrelated_active_fire() -> None:
+    """Fix B1: direct-target routing must only allow entering the route's own goal fire cell."""
+    from fireline.agents.controller import AgentSystemConfig, MultiAgentController
+    from fireline.agents.suppression import SuppressionConfig
+
+    def _build_corridor_ds(
+        *, with_detour: bool, surround_f2_water: bool = False, fuel_f1: float = 1.0, fuel_f2: float = 1.0
+    ) -> FirelineDataset:
+        rows, cols = 7, 7
+        lc = np.full((rows, cols), 80, dtype=np.int32)
+        bm = np.zeros((rows, cols), dtype=np.uint8)
+        open_cells = {(3, 0), (3, 1), (3, 2), (3, 3), (3, 4)}
+        if with_detour:
+            open_cells |= {(2, 1), (2, 2), (2, 3), (2, 4)}
+        if not surround_f2_water:
+            open_cells |= {(4, 4)}
+        for r, c in open_cells:
+            lc[r, c] = 30
+            bm[r, c] = 1
+        fl = np.zeros((rows, cols), dtype=np.float32)
+        for r, c in open_cells:
+            fl[r, c] = 1.0
+        fl[3, 2] = fuel_f1
+        fl[3, 4] = fuel_f2
+        prov = LayerProvenance(kind=ProvenanceKind.SYNTHETIC, source_name="b1_test", units="code")
+        grid = GridSpec(
+            rows=rows, cols=cols, cell_size_m=100.0, transform=(100.0, 0.0, 0.0, 0.0, -100.0, 700.0)
+        )
+        return FirelineDataset(
+            "b1_dispatch_test",
+            "TEST",
+            grid,
+            layers={
+                "landcover_code": Layer2D("landcover_code", lc, "code", prov, is_categorical=True),
+                "burnable_mask": Layer2D("burnable_mask", bm, "binary", prov, is_categorical=True),
+                "fuel_load_kg_m2": Layer2D("fuel_load_kg_m2", fl, "kg/m^2", prov),
+            },
+        )
+
+    def _run_case(ds: FirelineDataset, dcfg: DispatchConfig, scfg: SuppressionConfig | None = None, cap: float = 20.0):
+        cs = np.where(ds.burnable_mask.data == 1, int(CellState.UNBURNED), int(CellState.NON_BURNABLE)).astype(np.uint8)
+        cs[3, 2] = int(CellState.BURNING)  # F1
+        cs[3, 4] = int(CellState.BURNING)  # F2
+        state = SimulationState(
+            step=0,
+            elapsed_minutes=0,
+            cell_state=cs,
+            fuel_remaining=ds.layers["fuel_load_kg_m2"].data.copy(),
+            fuel_consumed=np.zeros(ds.grid.shape, dtype=np.float32),
+        )
+        units = [UnitSpec("U1", 3, 0, 5.0, cap, 2.0, 10.0)]
+        agents = initialize_agent_states(units, ds.grid)
+        sc = scfg or SuppressionConfig()
+        req = {
+            (3, 2): sc.required_effort_units(float(state.fuel_remaining[3, 2])),
+            (3, 4): sc.required_effort_units(float(state.fuel_remaining[3, 4])),
+        }
+        plan = NearestFeasibleDispatchPolicy(dcfg).plan_dispatch(
+            agents,
+            state,
+            ds,
+            step=0,
+            elapsed_minutes=0.0,
+            traversability_policy=TraversabilityPolicy(),
+            required_effort_fn=req,
+        )
+        ctrl = MultiAgentController(
+            units,
+            ds,
+            config=AgentSystemConfig(dispatch=dcfg, suppression=sc),
+        )
+        ctrl._validate_forced_dispatch_plan(plan, state, required_effort_fn=req)
+        return plan
+
+    sc_fuel = SuppressionConfig(base_effort_threshold_units=10.0, fuel_effort_scale_units_per_kg_m2=5.0)
+
+    # 1. range=0, no detour, U1 skips high-fuel F1 -> F2 is unreachable without crossing F1.
+    ds_nodetour = _build_corridor_ds(with_detour=False, surround_f2_water=True, fuel_f1=5.0, fuel_f2=0.5)
+    dcfg_r0 = DispatchConfig(
+        engagement_range_cells=0,
+        allow_direct_target_cell_fallback=True,
+        require_full_suppression_capacity=True,
+    )
+    p1 = _run_case(ds_nodetour, dcfg_r0, sc_fuel, cap=20.0)
+    assert p1.decisions == ()
+
+    # 2. range=0, WITH detour around F1 -> U1 reaches F2 safely without stepping on (3, 2).
+    ds_detour = _build_corridor_ds(with_detour=True, surround_f2_water=True, fuel_f1=5.0, fuel_f2=0.5)
+    p2 = _run_case(ds_detour, dcfg_r0, sc_fuel, cap=20.0)
+    assert len(p2.decisions) == 1
+    assert p2.decisions[0].target.fire_cell == (3, 4)
+    assert (3, 2) not in p2.decisions[0].route.waypoints
+
+    # 3. range=1 + fallback=True with detour around F1 (no route may transit F1=(3, 2)).
+    dcfg_fb = DispatchConfig(
+        engagement_range_cells=1,
+        allow_direct_target_cell_fallback=True,
+        require_full_suppression_capacity=True,
+    )
+    rows, cols = 7, 7
+    lc = np.full((rows, cols), 80, dtype=np.int32)
+    bm = np.zeros((rows, cols), dtype=np.uint8)
+    for r, c in ((3, 0), (3, 1), (3, 2), (2, 1), (2, 2), (2, 3), (3, 3), (3, 4)):
+        lc[r, c] = 30
+        bm[r, c] = 1
+    fl = np.where(bm == 1, 1.0, 0.0).astype(np.float32)
+    fl[3, 2] = 5.0
+    fl[3, 4] = 0.5
+    prov = LayerProvenance(kind=ProvenanceKind.SYNTHETIC, source_name="b1_fb", units="code")
+    grid = GridSpec(rows=rows, cols=cols, cell_size_m=100.0, transform=(100.0, 0.0, 0.0, 0.0, -100.0, 700.0))
+    ds_fb = FirelineDataset(
+        "b1_fb",
+        "TEST",
+        grid,
+        layers={
+            "landcover_code": Layer2D("landcover_code", lc, "code", prov, is_categorical=True),
+            "burnable_mask": Layer2D("burnable_mask", bm, "binary", prov, is_categorical=True),
+            "fuel_load_kg_m2": Layer2D("fuel_load_kg_m2", fl, "kg/m^2", prov),
+        },
+    )
+    p3 = _run_case(ds_fb, dcfg_fb, sc_fuel, cap=20.0)
+    assert len(p3.decisions) == 1
+    assert p3.decisions[0].target.fire_cell == (3, 4)
+    assert (3, 2) not in p3.decisions[0].route.waypoints
+
+    # 4. Also verify unreachable target (detour blocked by water at (2, 2)) returns empty cleanly.
+    lc_iso = lc.copy()
+    lc_iso[2, 2] = 80
+    bm_iso = bm.copy()
+    bm_iso[2, 2] = 0
+    fl_iso = fl.copy()
+    fl_iso[2, 2] = 0.0
+    ds_iso = FirelineDataset(
+        "b1_iso",
+        "TEST",
+        grid,
+        layers={
+            "landcover_code": Layer2D("landcover_code", lc_iso, "code", prov, is_categorical=True),
+            "burnable_mask": Layer2D("burnable_mask", bm_iso, "binary", prov, is_categorical=True),
+            "fuel_load_kg_m2": Layer2D("fuel_load_kg_m2", fl_iso, "kg/m^2", prov),
+        },
+    )
+    p4 = _run_case(ds_iso, dcfg_r0, sc_fuel, cap=20.0)
+    assert p4.decisions == ()

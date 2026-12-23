@@ -1,0 +1,59 @@
+{
+  "bootLoaded": true,
+  "twin3dCanvas": {
+    "w": 1034,
+    "h": 714,
+    "rect": {
+      "x": 78,
+      "y": 95.5,
+      "width": 1034,
+      "height": 714.28125,
+      "top": 95.5,
+      "right": 1112,
+      "bottom": 809.78125,
+      "left": 78
+    }
+  },
+  "modalA11y": {
+    "dialogOpened": true,
+    "focusInsideStart": false,
+    "focusAfterShiftTab": {
+      "inDialog": false,
+      "tag": "A",
+      "text": "Skip to main workspace"
+    },
+    "focusRestored": "Skip to main workspace"
+  },
+  "planContainmentValues": [
+    "#1 Greedy Priority Variant #1 Recommended 2 units dispatched 67.0 ha N/A 105.5 6.15 km Tier 2 New ignited area (ha)",
+    "#2 Reserve Hold Idle Variant #2 2 units dispatched 68.0 ha N/A 105.5 6.05 km Tier 2 New ignited area (ha)",
+    "#3 Nearest Feasible (Anchor) Baseline 2 units dispatched 71.0 ha N/A 81.2 8.62 km Baseline anchor",
+    "#4 Alternative Engagement Cell #4 2 units dispatched 71.0 ha N/A 94.6 8.76 km Tier 5 Capacity consumed",
+    "#5 Reserve Hold Idle Variant #5 2 units dispatched 71.0 ha N/A 91.2 6.34 km Tier 4 Active burning area (ha)",
+    "#6 Hold Idle (Anchor) Baseline Hold idle (no new dispatch) 72.0 ha N/A 98.5 5.45 km Tier 2 New ignited area (ha)"
+  ],
+  "opsAnalystText": false,
+  "overflow1024": 0,
+  "overflow768": 0,
+  "mobileMapClip": {
+    "overflow": 0,
+    "zoomBtnBottom": 620.171875,
+    "navTop": 678.171875,
+    "footerTop": 740.0625,
+    "mapSectionBottom": 628.171875,
+    "clipped": false
+  },
+  "mobileModeCClip": {
+    "zoomBtnBottom": 687.453125,
+    "navTop": 678.171875,
+    "mainBottom": 678.171875,
+    "clipped": true
+  },
+  "dataAccordionCount": 6,
+  "playTest": {
+    "before": "Step 22/72",
+    "after": "Step 25/72"
+  },
+  "consoleErrors": [],
+  "failedRequests": []
+}

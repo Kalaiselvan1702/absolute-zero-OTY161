@@ -26,6 +26,8 @@ from fireline.agents.dispatch import (
     DispatchPolicy,
     HoldIdleDispatchPolicy,
     NearestFeasibleDispatchPolicy,
+    RiskAwareDispatchConfig,
+    RiskAwareDispatchPolicy,
 )
 from fireline.agents.events import (
     AgentEvent,
@@ -105,6 +107,8 @@ __all__ = [
     "PreSpreadAgentOutcome",
     "PreparedPreDispatch",
     "ResourceConsumptionRecord",
+    "RiskAwareDispatchConfig",
+    "RiskAwareDispatchPolicy",
     "SuppressionApplicationOutcome",
     "SuppressionConfig",
     "SuppressionTarget",

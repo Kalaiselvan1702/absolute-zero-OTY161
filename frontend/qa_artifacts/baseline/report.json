@@ -1,0 +1,50 @@
+{
+  "label": "baseline",
+  "url": "http://127.0.0.1:5173",
+  "views": {
+    "twin_1440": {
+      "scrollW": 1440,
+      "innerW": 1440,
+      "overflowX": false,
+      "mainScrollW": 1362,
+      "mainClientW": 1362
+    },
+    "plan_1440": {
+      "scrollW": 1440,
+      "innerW": 1440,
+      "overflowX": false,
+      "mainScrollW": 1362,
+      "mainClientW": 1362
+    },
+    "charts_1440": {
+      "scrollW": 1440,
+      "innerW": 1440,
+      "overflowX": false,
+      "mainScrollW": 1362,
+      "mainClientW": 1362
+    },
+    "intel_1440": {
+      "scrollW": 1440,
+      "innerW": 1440,
+      "overflowX": false,
+      "mainScrollW": 1362,
+      "mainClientW": 1362
+    },
+    "data_1440": {
+      "scrollW": 1440,
+      "innerW": 1440,
+      "overflowX": false,
+      "mainScrollW": 1362,
+      "mainClientW": 1362
+    },
+    "twin_390": {
+      "scrollW": 390,
+      "innerW": 390,
+      "overflowX": false,
+      "mainScrollW": 390,
+      "mainClientW": 390
+    }
+  },
+  "consoleErrors": [],
+  "failedRequests": []
+}
