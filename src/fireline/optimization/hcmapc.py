@@ -1935,18 +1935,23 @@ class IncidentCommanderAgent(HcmapcAgent):
         # Identify units resting due to NWCG 2:1 fatigue or already committed
         rest_needed = set(self.logistics_agent.units_needing_rest(ctrl.states, fatigue_fractions))
 
-        # Collect eligible deployable units & generate Contract-Net bids
+        # Collect eligible deployable units & generate Contract-Net bids.
+        # Reserve engagement cells for ALL units with a non-None assigned_target
+        # (including COOLDOWN/RESTING) to mirror MultiAgentController._validate_forced_dispatch_plan.
         reserved_cells: set[tuple[int, int]] = {u.position for u in ctrl.states.values()}
         claimed_targets: dict[tuple[int, int], list[str]] = {}
+        controller_target_claims: dict[tuple[int, int], int] = {}
         for uid, u in ctrl.states.items():
-            if u.assigned_target is not None and u.status in (
-                UnitStatus.DISPATCHED,
-                UnitStatus.MOVING,
-                UnitStatus.SUPPRESSING,
-            ):
+            if u.assigned_target is not None:
                 fc_c = u.assigned_target.fire_cell
-                claimed_targets.setdefault(fc_c, []).append(uid)
+                controller_target_claims[fc_c] = controller_target_claims.get(fc_c, 0) + 1
                 reserved_cells.add(u.assigned_target.engagement_cell)
+                if u.status in (
+                    UnitStatus.DISPATCHED,
+                    UnitStatus.MOVING,
+                    UnitStatus.SUPPRESSING,
+                ):
+                    claimed_targets.setdefault(fc_c, []).append(uid)
 
         deployable_units: list[AgentRuntimeState] = []
         for uid in sorted(ctrl.states):
@@ -2018,10 +2023,15 @@ class IncidentCommanderAgent(HcmapcAgent):
                     flat_partial.append((b.utility_score, b))
 
         flat_solo.sort(key=lambda x: (-round(x[0], 6), x[1].eta_minutes, x[1].unit_id, x[1].fire_cell))
+        max_per_target = (
+            max(1, int(ctrl.config.dispatch.max_units_per_target))
+            if ctrl.config.dispatch.allow_multi_unit_same_target
+            else 1
+        )
         for _, bid in flat_solo:
             if bid.unit_id in used_units:
                 continue
-            if bid.fire_cell in claimed_targets:
+            if bid.fire_cell in claimed_targets or controller_target_claims.get(bid.fire_cell, 0) >= max_per_target:
                 continue
             if bid.engagement_cell in reserved_cells and bid.engagement_cell != ctrl.states[bid.unit_id].position:
                 continue
@@ -2074,6 +2084,9 @@ class IncidentCommanderAgent(HcmapcAgent):
                     continue
                 cand_bids.sort(key=lambda b: (-round(b.effective_rate_units_per_min, 4), b.eta_minutes, b.unit_id))
                 # Greedily assemble up to max_units_per_coalition distinct units without double-counting
+                allowed_add = max(0, max_per_target - controller_target_claims.get(fc, 0))
+                if allowed_add <= 0:
+                    continue
                 team: list[ContractNetBid] = []
                 team_eng: set[tuple[int, int]] = set()
                 for b in cand_bids:
@@ -2081,7 +2094,7 @@ class IncidentCommanderAgent(HcmapcAgent):
                         continue
                     team.append(b)
                     team_eng.add(b.engagement_cell)
-                    if len(team) >= self.hc_config.max_units_per_coalition:
+                    if len(team) >= min(self.hc_config.max_units_per_coalition, allowed_add):
                         break
                 if not team:
                     continue

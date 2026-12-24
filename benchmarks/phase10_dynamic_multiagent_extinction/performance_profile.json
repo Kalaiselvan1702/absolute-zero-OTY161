@@ -1,0 +1,333 @@
+{
+  "workloads": [
+    {
+      "label": "WOODLAND_BASELINE_H72_F_HCMAPC",
+      "wall_time_ms": 5730.1,
+      "tracemalloc_current_kib": 241.8,
+      "tracemalloc_peak_kib": 13785.0,
+      "stage_tottime_ms": {
+        "prediction": 107.06,
+        "coordination": 142.41,
+        "replanning": 0.0,
+        "pathfinding": 3369.23,
+        "simulation_engine": 39.98
+      },
+      "stage_entry_cumtime_ms": {
+        "prediction": 89.48,
+        "coordination": 10796.66,
+        "replanning": 0.0,
+        "pathfinding": 4648.35,
+        "simulation_engine": 176.11
+      },
+      "top_cumulative": [
+        {
+          "func": "run_phase10_benchmarks.py:1971:<lambda>",
+          "ncalls": 1,
+          "tottime_ms": 0.65,
+          "cumtime_ms": 5729.53
+        },
+        {
+          "func": "hcmapc.py:2622:run_hcmapc_horizon",
+          "ncalls": 1,
+          "tottime_ms": 6.58,
+          "cumtime_ms": 5728.85
+        },
+        {
+          "func": "hcmapc.py:1838:decision_policy",
+          "ncalls": 12,
+          "tottime_ms": 4.35,
+          "cumtime_ms": 5468.64
+        },
+        {
+          "func": "traversability.py:1178:get_cached_static_dijkstra_map",
+          "ncalls": 87,
+          "tottime_ms": 0.26,
+          "cumtime_ms": 3471.31
+        },
+        {
+          "func": "traversability.py:1068:get_or_compute",
+          "ncalls": 87,
+          "tottime_ms": 33.26,
+          "cumtime_ms": 3471.06
+        },
+        {
+          "func": "traversability.py:843:_compute_static_dijkstra_map",
+          "ncalls": 77,
+          "tottime_ms": 2046.76,
+          "cumtime_ms": 3430.08
+        },
+        {
+          "func": "hcmapc.py:1438:decision_policy",
+          "ncalls": 62,
+          "tottime_ms": 15.83,
+          "cumtime_ms": 2620.14
+        },
+        {
+          "func": "hcmapc.py:555:decision_policy",
+          "ncalls": 12,
+          "tottime_ms": 1.56,
+          "cumtime_ms": 1510.3
+        },
+        {
+          "func": "predictive_fire.py:2141:evaluate_interception_opportunities",
+          "ncalls": 12,
+          "tottime_ms": 60.93,
+          "cumtime_ms": 1418.96
+        },
+        {
+          "func": "hcmapc.py:1105:decision_policy",
+          "ncalls": 12,
+          "tottime_ms": 19.21,
+          "cumtime_ms": 1178.44
+        },
+        {
+          "func": "pathfinding.py:463:compute_single_source_routes",
+          "ncalls": 73,
+          "tottime_ms": 541.87,
+          "cumtime_ms": 1177.03
+        },
+        {
+          "func": "~:0:<method 'get' of 'dict' objects>",
+          "ncalls": 2408752,
+          "tottime_ms": 492.55,
+          "cumtime_ms": 492.55
+        }
+      ]
+    },
+    {
+      "label": "WOODLAND_BASELINE_H72_D_WindTriggered_RH",
+      "wall_time_ms": 3547.4,
+      "tracemalloc_current_kib": 1282.3,
+      "tracemalloc_peak_kib": 83848.6,
+      "stage_tottime_ms": {
+        "prediction": 1.62,
+        "coordination": 7.31,
+        "replanning": 43.48,
+        "pathfinding": 814.47,
+        "simulation_engine": 302.8
+      },
+      "stage_entry_cumtime_ms": {
+        "prediction": 0.0,
+        "coordination": 0.0,
+        "replanning": 3563.95,
+        "pathfinding": 1239.16,
+        "simulation_engine": 811.23
+      },
+      "top_cumulative": [
+        {
+          "func": "run_phase10_benchmarks.py:1979:<lambda>",
+          "ncalls": 1,
+          "tottime_ms": 0.03,
+          "cumtime_ms": 3537.78
+        },
+        {
+          "func": "horizon.py:654:run_operational_horizon",
+          "ncalls": 1,
+          "tottime_ms": 0.28,
+          "cumtime_ms": 3537.68
+        },
+        {
+          "func": "rolling_horizon.py:788:run_rolling_horizon",
+          "ncalls": 1,
+          "tottime_ms": 16.86,
+          "cumtime_ms": 3510.18
+        },
+        {
+          "func": "pathfinding.py:463:compute_single_source_routes",
+          "ncalls": 101,
+          "tottime_ms": 613.2,
+          "cumtime_ms": 1239.16
+        },
+        {
+          "func": "resource_demand.py:746:estimate_incident_resource_demand",
+          "ncalls": 58,
+          "tottime_ms": 73.17,
+          "cumtime_ms": 972.34
+        },
+        {
+          "func": "engine.py:2422:advance_checkpoint_one_step",
+          "ncalls": 60,
+          "tottime_ms": 3.09,
+          "cumtime_ms": 926.67
+        },
+        {
+          "func": "_identity.py:25:_feed_canonical",
+          "ncalls": 186354,
+          "tottime_ms": 461.71,
+          "cumtime_ms": 913.52
+        },
+        {
+          "func": "_identity.py:186:compute_full_checkpoint_state_digest",
+          "ncalls": 80,
+          "tottime_ms": 3.96,
+          "cumtime_ms": 895.95
+        },
+        {
+          "func": "engine.py:356:_execute_single_interval",
+          "ncalls": 82,
+          "tottime_ms": 8.88,
+          "cumtime_ms": 811.23
+        },
+        {
+          "func": "dispatch.py:129:plan_dispatch",
+          "ncalls": 60,
+          "tottime_ms": 24.52,
+          "cumtime_ms": 645.53
+        },
+        {
+          "func": "_identity.py:170:_feed_controller_snapshot",
+          "ncalls": 80,
+          "tottime_ms": 0.58,
+          "cumtime_ms": 626.86
+        },
+        {
+          "func": "controller.py:859:execute_post_prepare_pre_spread",
+          "ncalls": 82,
+          "tottime_ms": 9.04,
+          "cumtime_ms": 571.95
+        }
+      ]
+    },
+    {
+      "label": "MULTI_FRONT_H20_F_HCMAPC",
+      "wall_time_ms": 914.4,
+      "tracemalloc_current_kib": 259.1,
+      "tracemalloc_peak_kib": 2559.7,
+      "stage_tottime_ms": {
+        "prediction": 34.93,
+        "coordination": 117.51,
+        "replanning": 0.0,
+        "pathfinding": 284.89,
+        "simulation_engine": 83.47
+      },
+      "stage_entry_cumtime_ms": {
+        "prediction": 10.58,
+        "coordination": 1391.17,
+        "replanning": 0.0,
+        "pathfinding": 352.91,
+        "simulation_engine": 92.07
+      },
+      "top_cumulative": [
+        {
+          "func": "run_phase10_benchmarks.py:2005:<lambda>",
+          "ncalls": 1,
+          "tottime_ms": 0.26,
+          "cumtime_ms": 913.16
+        },
+        {
+          "func": "hcmapc.py:2622:run_hcmapc_horizon",
+          "ncalls": 1,
+          "tottime_ms": 6.8,
+          "cumtime_ms": 912.77
+        },
+        {
+          "func": "hcmapc.py:1838:decision_policy",
+          "ncalls": 17,
+          "tottime_ms": 4.53,
+          "cumtime_ms": 714.13
+        },
+        {
+          "func": "hcmapc.py:1438:decision_policy",
+          "ncalls": 21,
+          "tottime_ms": 13.43,
+          "cumtime_ms": 292.14
+        },
+        {
+          "func": "hcmapc.py:555:decision_policy",
+          "ncalls": 17,
+          "tottime_ms": 1.24,
+          "cumtime_ms": 267.52
+        },
+        {
+          "func": "predictive_fire.py:2141:evaluate_interception_opportunities",
+          "ncalls": 17,
+          "tottime_ms": 16.98,
+          "cumtime_ms": 255.26
+        },
+        {
+          "func": "pathfinding.py:463:compute_single_source_routes",
+          "ncalls": 25,
+          "tottime_ms": 82.16,
+          "cumtime_ms": 191.44
+        },
+        {
+          "func": "traversability.py:1178:get_cached_static_dijkstra_map",
+          "ncalls": 21,
+          "tottime_ms": 0.09,
+          "cumtime_ms": 161.47
+        },
+        {
+          "func": "traversability.py:1068:get_or_compute",
+          "ncalls": 21,
+          "tottime_ms": 2.48,
+          "cumtime_ms": 161.38
+        },
+        {
+          "func": "traversability.py:843:_compute_static_dijkstra_map",
+          "ncalls": 21,
+          "tottime_ms": 100.38,
+          "cumtime_ms": 157.89
+        },
+        {
+          "func": "engine.py:2422:advance_checkpoint_one_step",
+          "ncalls": 20,
+          "tottime_ms": 1.17,
+          "cumtime_ms": 142.29
+        },
+        {
+          "func": "hcmapc.py:624:decision_policy",
+          "ncalls": 17,
+          "tottime_ms": 55.1,
+          "cumtime_ms": 105.78
+        }
+      ]
+    }
+  ],
+  "fleet_size_scaling": [
+    {
+      "fleet_size_units": 2,
+      "wall_time_ms_median": 386.9,
+      "wall_time_ms_min": 384.6,
+      "wall_time_ms_max": 389.1,
+      "tracemalloc_peak_kib": 2657.1,
+      "steps_executed": 18,
+      "extinction_verified": false
+    },
+    {
+      "fleet_size_units": 4,
+      "wall_time_ms_median": 664.9,
+      "wall_time_ms_min": 651.4,
+      "wall_time_ms_max": 678.5,
+      "tracemalloc_peak_kib": 3241.4,
+      "steps_executed": 18,
+      "extinction_verified": false
+    },
+    {
+      "fleet_size_units": 8,
+      "wall_time_ms_median": 1241.8,
+      "wall_time_ms_min": 1241.5,
+      "wall_time_ms_max": 1242.1,
+      "tracemalloc_peak_kib": 5939.0,
+      "steps_executed": 18,
+      "extinction_verified": false
+    },
+    {
+      "fleet_size_units": 12,
+      "wall_time_ms_median": 1991.6,
+      "wall_time_ms_min": 1966.1,
+      "wall_time_ms_max": 2017.1,
+      "tracemalloc_peak_kib": 6486.8,
+      "steps_executed": 18,
+      "extinction_verified": false
+    },
+    {
+      "fleet_size_units": 16,
+      "wall_time_ms_median": 2583.2,
+      "wall_time_ms_min": 2546.4,
+      "wall_time_ms_max": 2619.9,
+      "tracemalloc_peak_kib": 10503.7,
+      "steps_executed": 18,
+      "extinction_verified": false
+    }
+  ]
+}

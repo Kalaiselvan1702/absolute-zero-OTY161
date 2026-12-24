@@ -374,7 +374,7 @@ export function ContainmentView() {
 
         {/* Phase 10 HC-MAPC Cooperative Predictive Operational Dashboard */}
         {isHcmapc && hcmapcState && (
-          <div className="space-y-4">
+          <div className="min-w-0 space-y-4">
             {hcmapcState.resource_shortfall.has_shortfall && (
               <ShortfallAlertBanner shortfall={hcmapcState.resource_shortfall} />
             )}
@@ -386,11 +386,15 @@ export function ContainmentView() {
             )}
 
             <div className="grid gap-4 lg:grid-cols-2">
-              <FleetInventoryLedgerPanel ledger={hcmapcState.fleet_inventory_ledger} />
-              <OperationalCostsAndPackagePanel
-                costs={hcmapcState.operational_costs}
-                minFleet={hcmapcState.minimum_feasible_fleet}
-              />
+              <div className="min-w-0">
+                <FleetInventoryLedgerPanel ledger={hcmapcState.fleet_inventory_ledger} />
+              </div>
+              <div className="min-w-0">
+                <OperationalCostsAndPackagePanel
+                  costs={hcmapcState.operational_costs}
+                  minFleet={hcmapcState.minimum_feasible_fleet}
+                />
+              </div>
             </div>
 
             <HcmapcAgentRosterPanel
@@ -469,7 +473,7 @@ export function ContainmentView() {
 
                   {/* Safe Interception Opportunities & Active Tasks */}
                   <div className="grid gap-4 lg:grid-cols-2">
-                    <div className="rounded-lg border border-border-subtle bg-surface p-3">
+                    <div className="min-w-0 rounded-lg border border-border-subtle bg-surface p-3">
                       <div className="mb-2 flex items-center justify-between">
                         <h4 className="text-[12.5px] font-semibold text-text-primary">
                           Safe Interception Opportunities ({safeOpps.length})
@@ -532,16 +536,16 @@ export function ContainmentView() {
                         </div>
                       )}
                       {Object.keys(unassignedReasons).length > 0 && (
-                        <div className="mt-2 border-t border-border-subtle pt-2 text-[10.5px] text-text-muted">
+                        <div className="mt-2 border-t border-border-subtle pt-2 text-[10.5px] text-text-muted [overflow-wrap:anywhere]">
                           Unassigned units:{' '}
                           {Object.entries(unassignedReasons)
-                            .map(([uid, rsn]) => `${uid} (${rsn})`)
+                            .map(([uid, rsn]) => `${uid} (${String(rsn).replace(/;/g, '; ')})`)
                             .join(', ')}
                         </div>
                       )}
                     </div>
 
-                    <div className="rounded-lg border border-border-subtle bg-surface p-3">
+                    <div className="min-w-0 rounded-lg border border-border-subtle bg-surface p-3">
                       <div className="mb-2 flex items-center justify-between">
                         <h4 className="text-[12.5px] font-semibold text-text-primary">
                           Active Sector Tasks ({hcmapcState.active_tasks.length})
@@ -684,7 +688,7 @@ export function ContainmentView() {
         {/* Main 2-column Grid: Ranking Table + Selected Comparison */}
         <div className="grid items-start gap-4 xl:grid-cols-[1.55fr_1fr]">
           {/* Candidate Ranking Table */}
-          <section className="rounded-xl border border-border-subtle bg-card">
+          <section className="min-w-0 rounded-xl border border-border-subtle bg-card">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle px-4 py-3">
               <div>
                 <h3 className="text-[15px] font-semibold text-text-primary">
@@ -804,7 +808,7 @@ export function ContainmentView() {
 
           {/* Selected Candidate vs Baselines */}
           {selected && (
-            <section className="flex flex-col rounded-xl border border-border-subtle bg-card p-4">
+            <section className="min-w-0 flex flex-col rounded-xl border border-border-subtle bg-card p-4">
               <div className="mb-3 flex items-start justify-between gap-2">
                 <div>
                   <div className="text-[11px] font-medium uppercase tracking-wider text-text-dim">

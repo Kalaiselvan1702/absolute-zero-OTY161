@@ -1,0 +1,119 @@
+{
+  "generated_utc": "2026-12-24T18:48:25.117337+00:00",
+  "python_version": "3.13.12",
+  "calibration_status": "UNCALIBRATED",
+  "total_rows": 180,
+  "total_scenarios": 13,
+  "fleet_experiment_rows": 17,
+  "simulation_wall_s": 431.34,
+  "total_wall_s": 433.6,
+  "seed_partitions": {
+    "dev_heavy": [
+      20261219
+    ],
+    "held_out_heavy": [
+      2001
+    ],
+    "dev_medium": [
+      20261219
+    ],
+    "held_out_medium": [
+      2001
+    ],
+    "dev_stochastic_crn": [
+      1001,
+      1002,
+      1003,
+      1004
+    ],
+    "held_out_stochastic_crn": [
+      2001,
+      2002,
+      2003,
+      2004,
+      2005,
+      2006
+    ]
+  },
+  "causal_detection_audit": {
+    "detection_delay_steps": 6,
+    "ignition_step": 0,
+    "detection_step": 6,
+    "step5_is_detected": false,
+    "step5_causal_visible_burning": 0,
+    "step5_reserve_request_status": "REJECTED_PRE_DETECTION",
+    "step6_is_detected": true,
+    "step6_causal_visible_burning": 22,
+    "causal_isolation_verified": true
+  },
+  "progressive_mobilisation_audit": {
+    "initial_units_count": 2,
+    "total_configured_reserves": 7,
+    "reserves_mobilised_ids": [
+      "SYN_RES_E3_02",
+      "SYN_RES_E3_01",
+      "SYN_RES_E6_02",
+      "SYN_RES_WT_01",
+      "SYN_RES_E6_01",
+      "SYN_RES_GC_01",
+      "SYN_RES_GC_02"
+    ],
+    "reserves_held_back_ids": [],
+    "extinction_verified": false,
+    "affected_area_ha": 316.0,
+    "total_estimated_cost": 13736.67
+  },
+  "water_barrier_audit": {
+    "water_barrier_col": 11,
+    "west_units_travel_m": 0.0,
+    "west_units_stayed_west": true,
+    "west_corridor_fire_spread_cells": 0,
+    "east_fire_extinguished": false,
+    "crossing_exclusion_verified": true
+  },
+  "failed_excluded_runs": [
+    {
+      "scenario_id": "HIGH_WIND_SPREAD_SYNTHETIC_BUNDLE_PROBE",
+      "strategy": "F_Phase10_HCMAPC",
+      "seed": 20261219,
+      "error_type": "ValueError",
+      "error_message": "Forced dispatch engagement cell (21, 31) for unit 'SYN_RES_GC_01' conflicts with cell occupied/reserved by unit 'SYN_RES_GC_03'.",
+      "note": "Excluded from paired HIGH_WIND_SPREAD_H72 matrix; baseline HIGH_WIND_SPREAD_H72 runs cleanly on configured dataset units (U01..U04)."
+    },
+    {
+      "scenario_id": "FLEET_EXP_MOBILISATION_TIMING_DELAY_SWEEP",
+      "strategy": "F_Phase10_HCMAPC",
+      "seed": 20261219,
+      "error_type": "ValueError",
+      "error_message": "Forced dispatch engagement cell (29, 23) for unit 'SYN_RES_GC_01' conflicts with cell occupied/reserved by unit 'SYN_RES_GC_02'.",
+      "note": "Excluded package group MOBILISATION_TIMING_DELAY_SWEEP due to runtime exception."
+    }
+  ],
+  "artifacts": {
+    "config_json": "benchmarks/phase10_dynamic_multiagent_extinction/config.json",
+    "runner": "benchmarks/phase10_dynamic_multiagent_extinction/run_phase10_benchmarks.py",
+    "per_seed_results_csv": "benchmarks/phase10_dynamic_multiagent_extinction/per_seed_results.csv",
+    "fleet_size_experiments_csv": "benchmarks/phase10_dynamic_multiagent_extinction/fleet_size_experiments.csv",
+    "paired_statistical_summary_json": "benchmarks/phase10_dynamic_multiagent_extinction/paired_statistical_summary.json",
+    "performance_profile_json": "benchmarks/phase10_dynamic_multiagent_extinction/performance_profile.json",
+    "metadata_json": "benchmarks/phase10_dynamic_multiagent_extinction/metadata.json",
+    "docs_report_md": "docs/PHASE10_BENCHMARK_AND_STATISTICAL_VALIDATION.md"
+  },
+  "stage_timings_s": {
+    "WOODLAND_BASELINE_H72_GATE_A": 33.21,
+    "WOODLAND_BASELINE_EXTENDED_H108": 27.8,
+    "HIGH_WIND_SPREAD_H72": 19.42,
+    "TERRAIN_BOUNDARIES_H72": 18.09,
+    "RESOURCE_CONTAINMENT_H72": 25.37,
+    "WIND_REVERSAL_180DEG": 14.28,
+    "STOCHASTIC_HIGH_WIND_CRN": 23.88,
+    "MULTI_FRONT_FIRE": 6.67,
+    "HETEROGENEOUS_FLEET": 7.12,
+    "DEPOT_AND_REPLENISHMENT": 4.13,
+    "DELAYED_DETECTION_CAUSAL": 5.74,
+    "DYNAMIC_RESERVE_MOBILISATION": 8.37,
+    "WATER_BARRIER_CORRIDORS": 5.45,
+    "FLEET_SIZE_EXPERIMENTS": 66.61,
+    "PROFILING_AND_SCALING": 165.15
+  }
+}
