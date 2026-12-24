@@ -1,0 +1,64 @@
+{
+  "phase": "before",
+  "base_url": "http://127.0.0.1:5173",
+  "api_url": "http://127.0.0.1:8787",
+  "health_status": "OK",
+  "screenshots": [
+    {
+      "name": "before_overview.png",
+      "repo": "benchmarks\\phase9_experiments\\visual_evidence\\before\\before_overview.png",
+      "brain": "C:\\Users\\admin\\.gemini\\antigravity\\brain\\d010316a-efd5-4fb3-a72c-11397797b80b\\before_overview.png",
+      "desc": "Command Twin overview on initial live backend load"
+    },
+    {
+      "name": "before_twin_2d.png",
+      "repo": "benchmarks\\phase9_experiments\\visual_evidence\\before\\before_twin_2d.png",
+      "brain": "C:\\Users\\admin\\.gemini\\antigravity\\brain\\d010316a-efd5-4fb3-a72c-11397797b80b\\before_twin_2d.png",
+      "desc": "Twin 2D tactical grid after live full simulation"
+    },
+    {
+      "name": "before_twin_3d.png",
+      "repo": "benchmarks\\phase9_experiments\\visual_evidence\\before\\before_twin_3d.png",
+      "brain": "C:\\Users\\admin\\.gemini\\antigravity\\brain\\d010316a-efd5-4fb3-a72c-11397797b80b\\before_twin_3d.png",
+      "desc": "Twin 3D heightfield canvas on live dataset"
+    },
+    {
+      "name": "before_containment.png",
+      "repo": "benchmarks\\phase9_experiments\\visual_evidence\\before\\before_containment.png",
+      "brain": "C:\\Users\\admin\\.gemini\\antigravity\\brain\\d010316a-efd5-4fb3-a72c-11397797b80b\\before_containment.png",
+      "desc": "Plan/Containment candidates and baseline comparison"
+    },
+    {
+      "name": "before_analytics.png",
+      "repo": "benchmarks\\phase9_experiments\\visual_evidence\\before\\before_analytics.png",
+      "brain": "C:\\Users\\admin\\.gemini\\antigravity\\brain\\d010316a-efd5-4fb3-a72c-11397797b80b\\before_analytics.png",
+      "desc": "Analytics progression charts and forcing curves"
+    },
+    {
+      "name": "before_blackout_intel.png",
+      "repo": "benchmarks\\phase9_experiments\\visual_evidence\\before\\before_blackout_intel.png",
+      "brain": "C:\\Users\\admin\\.gemini\\antigravity\\brain\\d010316a-efd5-4fb3-a72c-11397797b80b\\before_blackout_intel.png",
+      "desc": "BLACKOUT causal sensor replay and forecasts"
+    },
+    {
+      "name": "before_provenance_data.png",
+      "repo": "benchmarks\\phase9_experiments\\visual_evidence\\before\\before_provenance_data.png",
+      "brain": "C:\\Users\\admin\\.gemini\\antigravity\\brain\\d010316a-efd5-4fb3-a72c-11397797b80b\\before_provenance_data.png",
+      "desc": "Data provenance, quality warnings, and audit status"
+    },
+    {
+      "name": "before_tablet_768.png",
+      "repo": "benchmarks\\phase9_experiments\\visual_evidence\\before\\before_tablet_768.png",
+      "brain": "C:\\Users\\admin\\.gemini\\antigravity\\brain\\d010316a-efd5-4fb3-a72c-11397797b80b\\before_tablet_768.png",
+      "desc": "Tablet 768x1024 responsive Twin overview"
+    },
+    {
+      "name": "before_mobile_390.png",
+      "repo": "benchmarks\\phase9_experiments\\visual_evidence\\before\\before_mobile_390.png",
+      "brain": "C:\\Users\\admin\\.gemini\\antigravity\\brain\\d010316a-efd5-4fb3-a72c-11397797b80b\\before_mobile_390.png",
+      "desc": "Mobile 390x844 responsive Twin overview"
+    }
+  ],
+  "console_errors": [],
+  "page_errors": []
+}

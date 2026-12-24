@@ -198,3 +198,323 @@ def test_live_api_rolling_horizon_uses_strategic_planner_and_matches_bundle() ->
     step24 = next(t for t in trace if t["step"] == 24)
     assert step24["wind_shift_triggered"] is True
     assert step24["wind_shift_strategic_impact"] is not None
+
+
+
+def _make_prov(units: str = "unit") -> Any:
+    from fireline import LayerProvenance, ProvenanceKind
+
+    return LayerProvenance(ProvenanceKind.SYNTHETIC, "synthetic_test", units)
+
+
+def _make_zero_wind_weather(steps: int, *, wind_dir_fn: Any | None = None, wind_speed_mps: float = 0.0) -> Any:
+    import pandas as pd
+    from fireline import WeatherSeries
+
+    prov = _make_prov("weather")
+    rows = [
+        {
+            "step": s,
+            "elapsed_minutes": s * 10,
+            "temperature_c": 24.0,
+            "relative_humidity_pct": 35.0,
+            "wind_speed_m_s": wind_speed_mps,
+            "wind_direction_from_deg": float(wind_dir_fn(s)) if wind_dir_fn is not None else 0.0,
+            "precipitation_mm_per_10min": 0.0,
+            "provenance": "SYNTHETIC_TEST",
+        }
+        for s in range(steps)
+    ]
+    return WeatherSeries(records=pd.DataFrame(rows), provenance=prov)
+
+
+def test_strategic_dynamic_suppressed_boundary_and_forward_cut_impact() -> None:
+    """SUPPRESSED/BURNED neighbors count as inert barriers for dynamic chokepoints and forward DAG cut."""
+    import numpy as np
+    from fireline import FirelineDataset, GridSpec, Layer2D
+    from fireline.contracts.units import UnitSpec
+    from fireline.simulation.engine import (
+        capture_simulation_checkpoint,
+        prepare_stage1_checkpoint,
+        project_causal_decision_checkpoint,
+    )
+    from fireline.simulation.checkpoint import CheckpointBoundary
+    from fireline.simulation.spread_physics import PhysicsInformedSpreadModel
+    from fireline.simulation.state import CellState
+    from fireline.agents.dispatch import HoldIdleDispatchPolicy
+    from fireline.optimization.strategic import StrategicPlanConfig, assess_strategic_containment
+
+    rows, cols = 9, 9
+    grid = GridSpec(rows=rows, cols=cols, cell_size_m=100.0)
+    prov = _make_prov()
+    lc = np.full((rows, cols), 40, dtype=np.int32)
+    # Funnel neck at col=4: water blocks rows != 4 at col=3 and col=5 EXCEPT (4, 4).
+    for r in range(rows):
+        if r != 4:
+            lc[r, 3] = 80
+            lc[r, 5] = 80
+    bm = (lc != 80).astype(np.uint8)
+    ds = FirelineDataset(
+        dataset_name="test_dyn_choke",
+        dataset_status="SYNTHETIC",
+        grid=grid,
+        layers={
+            "burnable_mask": Layer2D("burnable_mask", bm, "bool", prov),
+            "landcover_code": Layer2D("landcover_code", lc, "code", prov),
+            "elevation_m": Layer2D("elevation_m", np.full((rows, cols), 1000.0, dtype=np.float32), "m", prov),
+            "fuel_load_kg_m2": Layer2D("fuel_load_kg_m2", np.full((rows, cols), 1.8, dtype=np.float32), "kg/m^2", prov),
+            "fuel_moisture_pct": Layer2D("fuel_moisture_pct", np.full((rows, cols), 10.0, dtype=np.float32), "%", prov),
+        },
+        weather=_make_zero_wind_weather(18, wind_speed_mps=6.0, wind_dir_fn=lambda _s: 270.0),
+        units=(
+            UnitSpec("U1", 4, 1, travel_speed_m_s=5.0, suppression_capacity_units=100.0, suppression_rate_units_per_min=5.0, cooldown_minutes=10.0),
+        ),
+    )
+    cp = capture_simulation_checkpoint(
+        ds,
+        at_step=0,
+        boundary=CheckpointBoundary.POST_STEP,
+        ignitions=[IgnitionEvent("ig1", 4, 4, 0)],
+        config=SimulationConfig(horizon_steps=16, step_minutes=10),
+        spread_model=PhysicsInformedSpreadModel(),
+        dispatch_policy=HoldIdleDispatchPolicy(),
+        enable_agents=True,
+    )
+    # Place dynamic SUPPRESSED firebreaks north and south of (4, 4) -> only East/West open (<= 5)
+    cs_mod = np.array(cp.current_state.cell_state, copy=True)
+    cs_mod[3, 4] = int(CellState.SUPPRESSED)
+    cs_mod[5, 4] = int(CellState.SUPPRESSED)
+    from dataclasses import replace as _replace
+    cp = _replace(cp, current_state=_replace(cp.current_state, cell_state=cs_mod))
+    s1 = prepare_stage1_checkpoint(cp, ds)
+    causal = project_causal_decision_checkpoint(s1)
+    strat = assess_strategic_containment(
+        causal, ds, config=StrategicPlanConfig(strategic_horizon_steps=12, chokepoint_max_burnable_neighbors=5, chokepoint_min_downstream_cells=1.0)
+    )
+    assert (4, 4) in strat.chokepoint_cells
+    assert strat.priority_by_cell[(4, 4)] > strat.downstream_spread_by_cell[(4, 4)]
+
+
+def test_candidate_gen_reserve_variants_filter_doomed_anchor_legs() -> None:
+    """RESERVE_HOLD_IDLE_VARIANT and ALTERNATIVE_ENGAGEMENT_CELL must never inherit doomed NearestFeasible legs."""
+    import numpy as np
+    from fireline import FirelineDataset, GridSpec, Layer2D
+    from fireline.contracts.units import UnitSpec
+    from fireline.simulation.engine import (
+        capture_simulation_checkpoint,
+        prepare_stage1_checkpoint,
+        project_causal_decision_checkpoint,
+    )
+    from fireline.simulation.checkpoint import CheckpointBoundary
+    from fireline.simulation.spread_physics import PhysicsInformedSpreadModel
+    from fireline.agents.dispatch import HoldIdleDispatchPolicy
+    from fireline.optimization.candidate_gen import generate_candidate_plans
+    from fireline.optimization.contracts import CandidateCategory, CandidateGenConfig
+    from fireline.optimization.rolling_horizon import _is_plan_burnout_feasible
+
+    rows, cols = 12, 12
+    grid = GridSpec(rows=rows, cols=cols, cell_size_m=100.0)
+    prov = _make_prov()
+    fuel = np.full((rows, cols), 0.35, dtype=np.float32)
+    fuel[2, 2] = 0.05  # Will burn out almost immediately before U1 can finish
+    fuel[9, 9] = 3.0   # Long-burning target U2 can finish cleanly
+    ds = FirelineDataset(
+        dataset_name="test_reserve_filter",
+        dataset_status="SYNTHETIC",
+        grid=grid,
+        layers={
+            "burnable_mask": Layer2D("burnable_mask", np.ones((rows, cols), dtype=np.uint8), "bool", prov),
+            "landcover_code": Layer2D("landcover_code", np.full((rows, cols), 40, dtype=np.int32), "code", prov),
+            "elevation_m": Layer2D("elevation_m", np.full((rows, cols), 1000.0, dtype=np.float32), "m", prov),
+            "fuel_load_kg_m2": Layer2D("fuel_load_kg_m2", fuel, "kg/m^2", prov),
+            "fuel_moisture_pct": Layer2D("fuel_moisture_pct", np.full((rows, cols), 10.0, dtype=np.float32), "%", prov),
+        },
+        weather=_make_zero_wind_weather(14),
+        units=(
+            UnitSpec("U1", 0, 2, travel_speed_m_s=1.0, suppression_capacity_units=50.0, suppression_rate_units_per_min=1.0, cooldown_minutes=10.0),
+            UnitSpec("U2", 9, 7, travel_speed_m_s=5.0, suppression_capacity_units=50.0, suppression_rate_units_per_min=4.0, cooldown_minutes=10.0),
+        ),
+    )
+    cp = capture_simulation_checkpoint(
+        ds,
+        at_step=0,
+        boundary=CheckpointBoundary.POST_STEP,
+        ignitions=[IgnitionEvent("ig1", 2, 2, 0), IgnitionEvent("ig2", 9, 9, 0)],
+        config=SimulationConfig(horizon_steps=12, step_minutes=10),
+        spread_model=PhysicsInformedSpreadModel(),
+        dispatch_policy=HoldIdleDispatchPolicy(),
+        enable_agents=True,
+    )
+    s1 = prepare_stage1_checkpoint(cp, ds)
+    causal = project_causal_decision_checkpoint(s1)
+    cgen = generate_candidate_plans(causal, ds, config=CandidateGenConfig(max_candidates=12, max_targets=6))
+    for cand in cgen.candidates:
+        if cand.category not in (CandidateCategory.ANCHOR_NO_NEW_DISPATCH, CandidateCategory.ANCHOR_NEAREST_FEASIBLE):
+            assert _is_plan_burnout_feasible(cand.dispatch_plan, causal), (
+                f"Non-anchor candidate {cand.candidate_id} ({cand.category}) leaked an infeasible leg"
+            )
+
+
+def test_controller_float64_suppression_effort_avoids_float32_truncation_miss() -> None:
+    """Cumulative multi-step effort summing to required_effort must suppress without float32 -4e-7 loss."""
+    import numpy as np
+    from fireline import FirelineDataset, GridSpec, Layer2D
+    from fireline.contracts.units import UnitSpec
+    from fireline.agents.dispatch import NearestFeasibleDispatchPolicy
+    from fireline.simulation.engine import run_simulation
+    from fireline.simulation.spread_physics import PhysicsInformedSpreadModel
+    from fireline.simulation.state import CellState
+
+    rows, cols = 5, 5
+    grid = GridSpec(rows=rows, cols=cols, cell_size_m=100.0)
+    prov = _make_prov()
+    # Capacity 18.00000010631514 across steps (exact fractional residual observed in TERRAIN_BOUNDARIES U03@(40,34))
+    ds = FirelineDataset(
+        dataset_name="test_float64_effort",
+        dataset_status="SYNTHETIC",
+        grid=grid,
+        layers={
+            "burnable_mask": Layer2D("burnable_mask", np.ones((rows, cols), dtype=np.uint8), "bool", prov),
+            "landcover_code": Layer2D("landcover_code", np.full((rows, cols), 40, dtype=np.int32), "code", prov),
+            "elevation_m": Layer2D("elevation_m", np.full((rows, cols), 1000.0, dtype=np.float32), "m", prov),
+            "fuel_load_kg_m2": Layer2D("fuel_load_kg_m2", np.full((rows, cols), 1.0, dtype=np.float32), "kg/m^2", prov),
+            "fuel_moisture_pct": Layer2D("fuel_moisture_pct", np.full((rows, cols), 10.0, dtype=np.float32), "%", prov),
+        },
+        weather=_make_zero_wind_weather(6),
+        units=(
+            UnitSpec("U03", 2, 0, travel_speed_m_s=3.6, suppression_capacity_units=18.00000010631514, suppression_rate_units_per_min=2.1, cooldown_minutes=10.0),
+        ),
+    )
+    res = run_simulation(
+        ds,
+        ignitions=[IgnitionEvent("ig1", 2, 2, 0)],
+        config=SimulationConfig(horizon_steps=4, step_minutes=10),
+        spread_model=PhysicsInformedSpreadModel(),
+        dispatch_policy=NearestFeasibleDispatchPolicy(),
+        enable_agents=True,
+    )
+    assert int(res.final_state.cell_state[2, 2]) == int(CellState.SUPPRESSED)
+    assert any(ev.event_type.value == "TARGET_SUPPRESSED" and ev.target_cell == (2, 2) for ev in res.agent_events)
+
+
+def test_pathfinding_uniform_fast_path_matches_general_weighted_routes() -> None:
+    """Fast uniform-cost single-source Dijkstra path must match general weighted tie-breaking identically."""
+    import numpy as np
+    from fireline import FirelineDataset, GridSpec, Layer2D
+    from fireline.agents.contracts import MovementConstraints
+    from fireline.agents.pathfinding import compute_single_source_routes
+    from fireline.agents.traversability import TraversabilityGrid, TraversabilityPolicy, build_traversability_grid
+
+    rows, cols = 14, 14
+    grid = GridSpec(rows=rows, cols=cols, cell_size_m=100.0)
+    prov = _make_prov()
+    lc = np.full((rows, cols), 40, dtype=np.int32)
+    lc[3:10, 6] = 80
+    ds = FirelineDataset(
+        dataset_name="test_pathfinding_parity",
+        dataset_status="SYNTHETIC",
+        grid=grid,
+        layers={
+            "burnable_mask": Layer2D("burnable_mask", (lc != 80).astype(np.uint8), "bool", prov),
+            "landcover_code": Layer2D("landcover_code", lc, "code", prov),
+            "elevation_m": Layer2D("elevation_m", np.full((rows, cols), 1000.0, dtype=np.float32), "m", prov),
+            "fuel_load_kg_m2": Layer2D("fuel_load_kg_m2", np.full((rows, cols), 1.5, dtype=np.float32), "kg/m^2", prov),
+            "fuel_moisture_pct": Layer2D("fuel_moisture_pct", np.full((rows, cols), 10.0, dtype=np.float32), "%", prov),
+        },
+        units=(),
+    )
+    trav_u = build_traversability_grid(ds, unit_constraints=MovementConstraints(), policy=TraversabilityPolicy())
+    # Disable fast uniform path via tiny non-uniform cost perturbation? No, build non-uniform array with epsilon 1.0 + 1e-12 vs uniform 1.0!
+    cost_nu = np.array(trav_u.cell_cost_multiplier, copy=True)
+    cost_nu[13, 13] = 1.0001
+    trav_nu = TraversabilityGrid(
+        traversable_mask=trav_u.traversable_mask,
+        cell_cost_multiplier=cost_nu,
+        block_reason_code=trav_u.block_reason_code,
+        corner_cutting_rule=trav_u.corner_cutting_rule,
+        provenance_note=trav_u.provenance_note,
+    )
+    goals = {(2, 10), (7, 10), (11, 8)}
+    r_u = compute_single_source_routes((6, 2), goals, trav_u, grid, travel_speed_m_s=3.5)
+    r_nu = compute_single_source_routes((6, 2), goals, trav_nu, grid, travel_speed_m_s=3.5)
+    assert set(r_u) == set(r_nu) == goals
+    for g in goals:
+        assert r_u[g].waypoints == r_nu[g].waypoints
+        assert r_u[g].total_distance_m == pytest.approx(r_nu[g].total_distance_m, abs=1e-9)
+
+
+def test_defer_empty_wind_shift_replan_triggers_when_unit_becomes_available() -> None:
+    """When wind shifts during all-unit cooldown, defer_empty_wind_shift_replan=True fires on next idle step."""
+    import numpy as np
+    import pandas as pd
+    from fireline import FirelineDataset, GridSpec, Layer2D, WeatherSeries
+    from fireline.contracts.units import UnitSpec
+    from fireline.simulation.engine import capture_simulation_checkpoint
+    from fireline.simulation.checkpoint import CheckpointBoundary
+    from fireline.simulation.spread_physics import PhysicsInformedSpreadModel
+    from fireline.agents.dispatch import HoldIdleDispatchPolicy
+    from fireline.optimization.contracts import CandidateGenConfig
+    from fireline.optimization.rolling_horizon import RollingHorizonConfig, RollingHorizonErrorPolicy, run_rolling_horizon
+
+    rows, cols = 12, 12
+    grid = GridSpec(rows=rows, cols=cols, cell_size_m=100.0)
+    prov = _make_prov()
+    weather = _make_zero_wind_weather(10, wind_dir_fn=lambda s: 270.0 if s < 2 else 90.0, wind_speed_mps=4.0)
+    ds = FirelineDataset(
+        dataset_name="test_defer_wind_shift",
+        dataset_status="SYNTHETIC",
+        grid=grid,
+        layers={
+            "burnable_mask": Layer2D("burnable_mask", np.ones((rows, cols), dtype=np.uint8), "bool", prov),
+            "landcover_code": Layer2D("landcover_code", np.full((rows, cols), 40, dtype=np.int32), "code", prov),
+            "elevation_m": Layer2D("elevation_m", np.full((rows, cols), 1000.0, dtype=np.float32), "m", prov),
+            "fuel_load_kg_m2": Layer2D("fuel_load_kg_m2", np.full((rows, cols), 2.5, dtype=np.float32), "kg/m^2", prov),
+            "fuel_moisture_pct": Layer2D("fuel_moisture_pct", np.full((rows, cols), 10.0, dtype=np.float32), "%", prov),
+        },
+        weather=weather,
+        units=(
+            # Starts immediately at (6,4) -> (6,5) at step 0, finishes within ~6 min, then cooldown=15 min -> unavailable step 1..2, available step 3!
+            UnitSpec("U1", 6, 4, travel_speed_m_s=5.0, suppression_capacity_units=100.0, suppression_rate_units_per_min=3.0, cooldown_minutes=15.0),
+        ),
+    )
+    cp = capture_simulation_checkpoint(
+        ds,
+        at_step=0,
+        boundary=CheckpointBoundary.POST_STEP,
+        ignitions=[IgnitionEvent("ig1", 6, 5, 0), IgnitionEvent("ig2", 2, 2, 0)],
+        config=SimulationConfig(horizon_steps=8, step_minutes=10),
+        spread_model=PhysicsInformedSpreadModel(),
+        dispatch_policy=HoldIdleDispatchPolicy(),
+        enable_agents=True,
+    )
+    rh = run_rolling_horizon(
+        ds,
+        initial_checkpoint=cp,
+        rolling_config=RollingHorizonConfig(
+            lookahead_steps=4,
+            replan_interval_steps=6,
+            candidate_gen_config=CandidateGenConfig(max_candidates=6, max_targets=6),
+            error_policy=RollingHorizonErrorPolicy.BASELINE_FALLBACK,
+            replan_on_wind_shift=True,
+            defer_empty_wind_shift_replan=True,
+        ),
+    )
+    deferred_steps = [sr.step for sr in rh.step_records if any("WIND_SHIFT_DEFERRED" in w for w in sr.warnings)]
+    replan_steps = [sr.step for sr in rh.step_records if any("WIND_SHIFT_REPLAN_TRIGGERED" in w for w in sr.warnings)]
+    assert 2 in deferred_steps
+    assert any(s >= 3 for s in replan_steps)
+
+
+def test_terrain_boundaries_live_rolling_horizon_reduces_affected_with_zero_waste() -> None:
+    """Live TERRAIN_BOUNDARIES 72-step session achieves substantial containment improvement with zero wasted capacity."""
+    cat = AuthoritativeCatalogue()
+    mgr = SimulationSessionManager(cat)
+    sess = mgr.create_session("TERRAIN_BOUNDARIES", horizon_steps=72, policy_mode="rolling_horizon")
+    out = mgr.execute_session(sess["session_id"])
+    live = out["live_run"]
+    diag = live["containment_diagnostics"]
+    runs = {r["run_id"]: r for r in out["scenario_bundle"]["runs"]}
+    assert live["final_metrics"]["total_affected_cells"] <= 600
+    assert live["final_metrics"]["total_affected_cells"] < runs["no_new_dispatch"]["final_metrics"]["total_affected_cells"] * 0.6
+    assert diag["wasted_capacity_on_burned_units"] == pytest.approx(0.0, abs=1e-6)
+    assert live["final_metrics"]["total_affected_cells"] == runs["rolling_horizon"]["final_metrics"]["total_affected_cells"]

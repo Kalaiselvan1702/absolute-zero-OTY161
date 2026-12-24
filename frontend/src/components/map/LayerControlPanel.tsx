@@ -35,6 +35,10 @@ export function LayerControlPanel() {
     setShowWindVectors,
     smoothFireContours,
     setSmoothFireContours,
+    showPredictedFronts,
+    setShowPredictedFronts,
+    predictionHorizonMin,
+    setPredictionHorizonMin,
     simulationOverlaysEnabled,
     mapViewMode,
   } = useCommand();
@@ -94,10 +98,10 @@ export function LayerControlPanel() {
     { id: 'risk', label: 'Heuristic Risk (0–100)', kind: 'DERIVED' },
     {
       id: 'vulnerability',
-      label: 'Vulnerability Proxy (S01)',
-      kind: isReal ? 'UNKNOWN' : 'DERIVED',
+      label: isReal ? 'Protected-Region Vuln.' : 'Vulnerability Proxy (S01 · Uncalib.)',
+      kind: isReal ? 'UNAVAILABLE' : 'DERIVED',
       disabled: isReal,
-      note: isReal ? 'Mode A S01 only' : undefined,
+      note: isReal ? 'Mode A S01 proxy only' : undefined,
     },
   ];
 
@@ -166,6 +170,28 @@ export function LayerControlPanel() {
                 );
               })}
             </div>
+            {showPredictedFronts && simulationOverlaysEnabled && mapViewMode === '2D' && (
+              <div className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-border-subtle bg-card px-2.5 py-1.5">
+                <span className="text-[11px] text-text-muted">Forecast horizon</span>
+                <div className="flex items-center gap-1 font-mono text-[10.5px]">
+                  {([30, 60, 90] as const).map((h) => (
+                    <button
+                      key={h}
+                      type="button"
+                      onClick={() => setPredictionHorizonMin(h)}
+                      aria-pressed={predictionHorizonMin === h}
+                      className={`cursor-pointer rounded px-1.5 py-0.5 transition-colors ${
+                        predictionHorizonMin === h
+                          ? 'bg-[#342815] text-[#F2C36B] ring-1 ring-[#856124]'
+                          : 'text-text-muted hover:text-text-primary'
+                      }`}
+                    >
+                      +{h}m
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Masks & Derived Indices */}
@@ -181,26 +207,60 @@ export function LayerControlPanel() {
                     key={l.id}
                     type="button"
                     disabled={l.disabled}
-                    title={l.note}
                     onClick={() => setBaseLayer(l.id)}
                     aria-pressed={active}
-                    className={`flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-left text-[12px] transition-colors ${
+                    className={`flex items-start justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-left text-[12px] transition-colors ${
                       l.disabled
-                        ? 'cursor-not-allowed border-transparent text-text-dim opacity-55'
+                        ? 'cursor-not-allowed border-transparent text-text-secondary opacity-75'
                         : active
                           ? 'cursor-pointer border-accent/70 bg-accent-soft text-text-primary'
                           : 'cursor-pointer border-transparent text-text-secondary hover:bg-elevated'
                     }`}
                   >
-                    <span className="truncate">
-                      {l.label}
-                      {l.note ? ` (${l.note})` : ''}
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate">{l.label}</span>
+                      {l.note && (
+                        <span className="mt-0.5 block text-[10px] leading-snug text-text-muted">
+                          {l.note}
+                        </span>
+                      )}
                     </span>
-                    <ProvenanceBadge kind={l.kind} compact />
+                    {l.kind === 'UNAVAILABLE' ? (
+                      <span
+                        className="shrink-0 font-mono text-[11px] text-text-muted"
+                        aria-label="Unavailable (not 0)"
+                      >
+                        —
+                      </span>
+                    ) : (
+                      <ProvenanceBadge kind={l.kind} compact />
+                    )}
                   </button>
                 );
               })}
             </div>
+            {showPredictedFronts && simulationOverlaysEnabled && mapViewMode === '2D' && (
+              <div className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-border-subtle bg-card px-2.5 py-1.5">
+                <span className="text-[11px] text-text-muted">Forecast horizon</span>
+                <div className="flex items-center gap-1 font-mono text-[10.5px]">
+                  {([30, 60, 90] as const).map((h) => (
+                    <button
+                      key={h}
+                      type="button"
+                      onClick={() => setPredictionHorizonMin(h)}
+                      aria-pressed={predictionHorizonMin === h}
+                      className={`cursor-pointer rounded px-1.5 py-0.5 transition-colors ${
+                        predictionHorizonMin === h
+                          ? 'bg-[#342815] text-[#F2C36B] ring-1 ring-[#856124]'
+                          : 'text-text-muted hover:text-text-primary'
+                      }`}
+                    >
+                      +{h}m
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Tactical Overlays */}
@@ -220,6 +280,13 @@ export function LayerControlPanel() {
                 },
                 { label: 'Firefighting Units', checked: showUnits, onChange: setShowUnits, simOnly: true },
                 { label: 'Planned Routes', checked: showRoutes, onChange: setShowRoutes, simOnly: true },
+                {
+                  label: `Predicted Fronts (+${predictionHorizonMin}m) & Interception`,
+                  checked: showPredictedFronts,
+                  onChange: setShowPredictedFronts,
+                  simOnly: true,
+                  disabledIn3D: true,
+                },
                 { label: 'Ignition Markers', checked: showIgnitions, onChange: setShowIgnitions, simOnly: true },
                 { label: 'Wind Vector Field', checked: showWindVectors, onChange: setShowWindVectors, simOnly: false, disabledIn3D: true, disabledInModeB: true },
                 { label: 'Water Shoreline Edge', checked: showWaterOutline, onChange: setShowWaterOutline, simOnly: false },
@@ -250,6 +317,28 @@ export function LayerControlPanel() {
                 );
               })}
             </div>
+            {showPredictedFronts && simulationOverlaysEnabled && mapViewMode === '2D' && (
+              <div className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-border-subtle bg-card px-2.5 py-1.5">
+                <span className="text-[11px] text-text-muted">Forecast horizon</span>
+                <div className="flex items-center gap-1 font-mono text-[10.5px]">
+                  {([30, 60, 90] as const).map((h) => (
+                    <button
+                      key={h}
+                      type="button"
+                      onClick={() => setPredictionHorizonMin(h)}
+                      aria-pressed={predictionHorizonMin === h}
+                      className={`cursor-pointer rounded px-1.5 py-0.5 transition-colors ${
+                        predictionHorizonMin === h
+                          ? 'bg-[#342815] text-[#F2C36B] ring-1 ring-[#856124]'
+                          : 'text-text-muted hover:text-text-primary'
+                      }`}
+                    >
+                      +{h}m
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Link to live BLACKOUT probabilistic belief layers */}

@@ -4,7 +4,6 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
-  Info,
   Map as MapIcon,
   ShieldAlert,
 } from 'lucide-react';
@@ -21,6 +20,17 @@ import {
 import { useCommand } from '../state/CommandContext';
 import { formatHa, formatMeters, formatMinutes, formatScenarioName } from '../utils/format';
 import { ProvenanceBadge } from '../components/shared/Badges';
+import {
+  FleetInventoryLedgerPanel,
+  HcmapcAgentRosterPanel,
+  OperationalCostsAndPackagePanel,
+  PolicySwitcherBar,
+  ShortfallAlertBanner,
+} from '../components/shared/HcmapcOperationalPanels';
+import {
+  TerminalStatusBadge,
+  VerifiedExtinctionBadge,
+} from '../components/shared/TerminalStatusBadge';
 
 const LEX_TIERS = [
   {
@@ -68,6 +78,7 @@ const METRIC_LABELS: Record<string, string> = {
   capacity_consumed_units: 'Capacity consumed',
   travel_distance_m: 'Travel distance (m)',
   new_exposed_criticality_sum: 'Asset criticality exposure',
+  new_exposed_assets_count: 'Exposed assets count',
 };
 
 const RELATION_LABELS: Record<string, string> = {
@@ -118,19 +129,35 @@ export function ContainmentView() {
     setSelectedCandidateId,
     setPreviewCandidateRoutes,
     setActiveView,
+    openScientificScope,
     setShowRoutes,
+    setShowPredictedFronts,
     setStep,
     selectScenario,
     executeFullSimulation,
     sessionId,
     sessionStatus,
+    sessionMeta,
     sessionBusy,
+    scenarioLoading,
+    policyMode,
+    selectPolicyMode,
+    useSyntheticReserves,
+    setUseSyntheticReserves,
+    verifiedExtinctionStatus,
+    syntheticReservesStatus,
+    hcmapcState,
+    extinctionDecision,
   } = useCommand();
   const [showTechDetails, setShowTechDetails] = useState(false);
 
   const opt = scenario?.optimization;
+  const isHcmapc = policyMode === 'hcmapc' || policyMode === 'cooperative_predictive';
+  const isRealTerrain =
+    dataMode === 'MODE_C_REAL_DEMO_SIM' ||
+    scenario?.dataset_id === 'real_ooty_public_v1';
 
-  if (!opt) {
+  if (!opt && !(isHcmapc && hcmapcState)) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center p-8 text-center">
         <ShieldAlert className="h-10 w-10 text-[#E6A945]" strokeWidth={1.5} aria-hidden="true" />
@@ -139,9 +166,25 @@ export function ContainmentView() {
         </h2>
         <p className="mt-2 max-w-lg text-[13.5px] leading-relaxed text-text-muted">
           {scenario
-            ? 'Run the full simulation in the timeline bar to generate checkpoint-ranked containment candidates, or open Resource-Constrained Containment.'
+            ? 'Run the full simulation in the timeline bar to generate checkpoint-ranked containment candidates, or switch to HC-MAPC Cooperative Predictive.'
             : 'The static Real Terrain view has no simulation attached. Select a curated scenario to inspect containment recommendations.'}
         </p>
+        {dataMode !== 'MODE_B_REAL_CONTEXT' && (
+          <div className="mt-4 w-full max-w-md rounded-xl border border-border-subtle bg-card p-3 text-left">
+            <div className="mb-1.5 text-[11px] font-semibold text-text-secondary">
+              Dispatch Policy
+            </div>
+            <PolicySwitcherBar
+              policyMode={policyMode}
+              onSelectPolicy={(m) => void selectPolicyMode(m)}
+              useSyntheticReserves={useSyntheticReserves}
+              onToggleSyntheticReserves={(v) => void setUseSyntheticReserves(v)}
+              syntheticReservesStatus={syntheticReservesStatus}
+              isRealTerrain={isRealTerrain}
+              disabled={sessionBusy || scenarioLoading}
+            />
+          </div>
+        )}
         <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
           {scenario && sessionId && sessionStatus !== 'COMPLETED' && (
             <button
@@ -165,7 +208,7 @@ export function ContainmentView() {
     );
   }
 
-  const cands = opt.ranked_candidates;
+  const cands = opt?.ranked_candidates ?? [];
   const winner = cands.find((c) => c.is_official_winner) ?? cands[0];
   const selected = cands.find((c) => c.candidate_id === selectedCandidateId) ?? winner;
   const holdAnchor = cands.find((c) => c.mandatory_anchor_roles.includes('no_new_dispatch'));
@@ -189,11 +232,20 @@ export function ContainmentView() {
   }));
 
   const handlePreviewOnMap = () => {
-    if (!selected) return;
+    if (!opt || !selected) return;
     setSelectedCandidateId(selected.candidate_id);
     setPreviewCandidateRoutes(true);
     setShowRoutes(true);
     setStep(opt.checkpoint_step);
+    setActiveView('twin');
+  };
+
+  const handleInspectPredictedOnTwin = () => {
+    setShowRoutes(true);
+    setShowPredictedFronts(true);
+    if (hcmapcState) {
+      setStep(hcmapcState.current_step);
+    }
     setActiveView('twin');
   };
 
@@ -213,6 +265,19 @@ export function ContainmentView() {
       : null;
 
   const chartProvKind = dataMode === 'MODE_C_REAL_DEMO_SIM' ? 'ESTIMATED' : 'SYNTHETIC';
+  const effectiveVerifiedStatus =
+    hcmapcState?.verified_extinction_status ?? verifiedExtinctionStatus ?? null;
+  const effectiveTerminalStatus =
+    hcmapcState?.terminal_status ??
+    extinctionDecision?.terminal_status ??
+    sessionMeta.terminalStatus;
+  const safeOpps =
+    hcmapcState?.predicted_fire_fronts.interception_opportunities.safe_opportunities ?? [];
+  const recAssignments =
+    hcmapcState?.predicted_fire_fronts.interception_opportunities.recommended_assignments_by_unit ??
+    {};
+  const unassignedReasons =
+    hcmapcState?.predicted_fire_fronts.interception_opportunities.unassigned_unit_reasons ?? {};
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto bg-void p-4 md:p-6">
@@ -225,22 +290,311 @@ export function ContainmentView() {
                 Containment Strategy
               </h2>
               <ProvenanceBadge kind="DERIVED" compact />
+              {effectiveVerifiedStatus ? (
+                <VerifiedExtinctionBadge
+                  status={effectiveVerifiedStatus}
+                  detail={extinctionDecision?.terminal_reason_detail ?? sessionMeta.terminalReasonDetail}
+                  compact
+                />
+              ) : (
+                effectiveTerminalStatus && (
+                  <TerminalStatusBadge
+                    status={effectiveTerminalStatus}
+                    detail={extinctionDecision?.terminal_reason_detail ?? sessionMeta.terminalReasonDetail}
+                    compact
+                  />
+                )
+              )}
             </div>
             <p className="mt-1 text-[13px] text-text-muted">
-              {formatScenarioName(scenario, true)} · Decision at Step {opt.checkpoint_step} (
-              {opt.checkpoint_elapsed_minutes} min) · {opt.rollout_horizon_steps * 10} min rollout
+              {formatScenarioName(scenario, true)}
+              {opt
+                ? ` · Decision at Step ${opt.checkpoint_step} (${opt.checkpoint_elapsed_minutes} min) · ${opt.rollout_horizon_steps * 10} min rollout`
+                : hcmapcState
+                  ? ` · Step ${hcmapcState.current_step} (${hcmapcState.elapsed_minutes} min) · Cooperative Predictive HC-MAPC`
+                  : ''}
             </p>
           </div>
 
-          <button
-            type="button"
-            onClick={handlePreviewOnMap}
-            className="flex cursor-pointer items-center gap-2 rounded-lg bg-accent px-4 py-2 text-[13px] font-semibold text-[#0A0F15] transition-colors hover:bg-accent-bright"
-          >
-            <MapIcon className="h-4 w-4" aria-hidden="true" />
-            <span>Preview Routes on Twin</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {isHcmapc && hcmapcState && (
+              <button
+                type="button"
+                onClick={handleInspectPredictedOnTwin}
+                className="flex cursor-pointer items-center gap-2 rounded-lg border border-accent/60 bg-accent-soft px-3.5 py-2 text-[12.5px] font-semibold text-accent-bright transition-colors hover:bg-accent-soft/80"
+              >
+                <MapIcon className="h-4 w-4" aria-hidden="true" />
+                <span>Overlay Predictions on Twin</span>
+              </button>
+            )}
+            {opt && (
+              <button
+                type="button"
+                onClick={handlePreviewOnMap}
+                className="flex cursor-pointer items-center gap-2 rounded-lg bg-accent px-4 py-2 text-[13px] font-semibold text-[#0A0F15] transition-colors hover:bg-accent-bright"
+              >
+                <MapIcon className="h-4 w-4" aria-hidden="true" />
+                <span>Preview Routes on Twin</span>
+              </button>
+            )}
+          </div>
         </header>
+
+        {/* Policy Switcher */}
+        <section className="rounded-xl border border-border-subtle bg-card p-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="text-[12px] font-semibold text-text-primary">
+              Dispatch Policy &amp; Reserve Configuration
+            </div>
+            {sessionId && sessionStatus !== 'COMPLETED' && (
+              <button
+                type="button"
+                disabled={sessionBusy}
+                onClick={() => void executeFullSimulation()}
+                className="cursor-pointer rounded-lg border border-[#856124] bg-[#342815] px-3 py-1 font-mono text-[11px] font-semibold text-[#F2C36B] hover:bg-[#43331B] disabled:opacity-50"
+              >
+                {sessionBusy ? 'Running…' : 'Run Full Simulation'}
+              </button>
+            )}
+          </div>
+          <div className="mt-2">
+            <PolicySwitcherBar
+              policyMode={policyMode}
+              onSelectPolicy={(m) => void selectPolicyMode(m)}
+              useSyntheticReserves={useSyntheticReserves}
+              onToggleSyntheticReserves={(v) => void setUseSyntheticReserves(v)}
+              syntheticReservesStatus={
+                hcmapcState?.synthetic_reserves_status ?? syntheticReservesStatus
+              }
+              isRealTerrain={isRealTerrain}
+              disabled={sessionBusy || scenarioLoading}
+            />
+          </div>
+        </section>
+
+        {/* Phase 10 HC-MAPC Cooperative Predictive Operational Dashboard */}
+        {isHcmapc && hcmapcState && (
+          <div className="space-y-4">
+            {hcmapcState.resource_shortfall.has_shortfall && (
+              <ShortfallAlertBanner shortfall={hcmapcState.resource_shortfall} />
+            )}
+
+            {!hcmapcState.incident_detected && (
+              <div className="rounded-xl border border-[#7C5A21] bg-[#241B0E] px-4 py-3 text-[12.5px] text-[#F5C975]">
+                <strong>Pre-detection causal hold:</strong> Incident has not reached detection step (earliest detection: Step {hcmapcState.earliest_detection_step ?? '—'}). Future ignitions remain hidden under CAUSAL_ONLY discipline.
+              </div>
+            )}
+
+            <div className="grid gap-4 lg:grid-cols-2">
+              <FleetInventoryLedgerPanel ledger={hcmapcState.fleet_inventory_ledger} />
+              <OperationalCostsAndPackagePanel
+                costs={hcmapcState.operational_costs}
+                minFleet={hcmapcState.minimum_feasible_fleet}
+              />
+            </div>
+
+            <HcmapcAgentRosterPanel
+              units={hcmapcState.active_units}
+              onSelectCell={() => setActiveView('twin')}
+            />
+
+            {/* Predicted Fire Fronts (+30/+60/+90m) & Interception Opportunities */}
+            <section className="rounded-xl border border-border-subtle bg-card p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-[15px] font-semibold text-text-primary">
+                    Causal Predicted Fire Fronts (+30 / +60 / +90 min) &amp; Safe Interceptions
+                  </h3>
+                  <p className="text-[12px] text-text-muted">
+                    Decision step {hcmapcState.predicted_fire_fronts.decision_step} ({hcmapcState.predicted_fire_fronts.causal_mode}) · Observed burning: {hcmapcState.predicted_fire_fronts.observed_cells.burning_count} cells ({formatHa(hcmapcState.predicted_fire_fronts.observed_cells.affected_area_ha, 1)} affected)
+                  </p>
+                </div>
+                <ProvenanceBadge kind="DERIVED" compact />
+              </div>
+
+              {hcmapcState.predicted_fire_fronts.available ? (
+                <>
+                  <div className="grid gap-3 md:grid-cols-3 tabular-nums">
+                    {(['30', '60', '90'] as const).map((hKey) => {
+                      const snap = hcmapcState.predicted_fire_fronts.horizons[hKey];
+                      return (
+                        <div
+                          key={hKey}
+                          className="rounded-lg border border-border-subtle bg-surface p-3"
+                        >
+                          <div className="flex items-center justify-between">
+                            <span className="font-mono text-[12px] font-semibold text-[#F2C36B]">
+                              +{hKey} min Horizon
+                            </span>
+                            <span className="font-mono text-[10.5px] text-text-dim">
+                              {snap?.available ? `${snap.horizon_steps} steps` : 'Unavailable'}
+                            </span>
+                          </div>
+                          {snap?.available ? (
+                            <dl className="mt-2 grid grid-cols-2 gap-1.5 text-[11.5px]">
+                              <div>
+                                <dt className="text-text-muted">Pred. Affected</dt>
+                                <dd className="font-mono font-semibold text-text-primary">
+                                  {formatHa(snap.predicted_affected_area_ha, 1)}
+                                </dd>
+                              </div>
+                              <div>
+                                <dt className="text-text-muted">Pred. New Ignited</dt>
+                                <dd className="font-mono font-semibold text-[#F5B076]">
+                                  {formatHa(snap.predicted_new_ignited_area_ha, 1)}
+                                </dd>
+                              </div>
+                              <div>
+                                <dt className="text-text-muted">Perimeter Cells</dt>
+                                <dd className="font-mono text-text-secondary">
+                                  {snap.predicted_perimeter_count}
+                                </dd>
+                              </div>
+                              <div>
+                                <dt className="text-text-muted">Spot Risk Cells</dt>
+                                <dd className="font-mono text-[#EAB1D4]">
+                                  {snap.spot_fire_risk_cells.length}
+                                </dd>
+                              </div>
+                            </dl>
+                          ) : (
+                            <p className="mt-2 text-[11.5px] text-text-muted">
+                              {snap?.unavailable_reason ?? 'Forecast unavailable for this horizon.'}
+                            </p>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Safe Interception Opportunities & Active Tasks */}
+                  <div className="grid gap-4 lg:grid-cols-2">
+                    <div className="rounded-lg border border-border-subtle bg-surface p-3">
+                      <div className="mb-2 flex items-center justify-between">
+                        <h4 className="text-[12.5px] font-semibold text-text-primary">
+                          Safe Interception Opportunities ({safeOpps.length})
+                        </h4>
+                        <span className="font-mono text-[10.5px] text-text-dim tabular-nums">
+                          {hcmapcState.predicted_fire_fronts.interception_opportunities.rejected_count} unsafe/late rejected
+                        </span>
+                      </div>
+                      {safeOpps.length === 0 ? (
+                        <p className="text-[11.5px] text-text-muted">
+                          No safe interception windows identified at current step.
+                        </p>
+                      ) : (
+                        <div className="overflow-x-auto">
+                          <table className="w-full text-left text-[11.5px] tabular-nums">
+                            <thead>
+                              <tr className="border-b border-border-subtle text-[10px] uppercase text-text-dim">
+                                <th className="py-1.5 pr-2">Unit</th>
+                                <th className="py-1.5 pr-2">Engage</th>
+                                <th className="py-1.5 pr-2">Sector</th>
+                                <th className="py-1.5 pr-2 text-right">ETA / Fire Arr.</th>
+                                <th className="py-1.5 text-right">Window</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-border-subtle/60">
+                              {safeOpps.slice(0, 8).map((opp, idx) => {
+                                const isRec =
+                                  recAssignments[opp.unit_id]?.engagement_cell[0] ===
+                                    opp.engagement_cell[0] &&
+                                  recAssignments[opp.unit_id]?.engagement_cell[1] ===
+                                    opp.engagement_cell[1];
+                                return (
+                                  <tr key={`${opp.unit_id}-${idx}`}>
+                                    <td className="py-1.5 pr-2 font-mono font-semibold text-text-primary">
+                                      {opp.unit_id}
+                                      {isRec && (
+                                        <span className="ml-1 rounded bg-accent-soft px-1 text-[9.5px] text-accent-bright">
+                                          REC
+                                        </span>
+                                      )}
+                                    </td>
+                                    <td className="py-1.5 pr-2 font-mono text-text-secondary">
+                                      ({opp.engagement_cell[0]},{opp.engagement_cell[1]})
+                                    </td>
+                                    <td className="py-1.5 pr-2 text-text-muted">
+                                      {opp.sector_role ?? '—'}
+                                    </td>
+                                    <td className="py-1.5 pr-2 text-right font-mono text-text-secondary">
+                                      {opp.resource_eta_minutes.toFixed(0)}m /{' '}
+                                      {opp.predicted_fire_arrival_minutes.toFixed(0)}m
+                                    </td>
+                                    <td className="py-1.5 text-right font-mono text-[#7DD9BE]">
+                                      +{opp.conservative_intervention_window_minutes.toFixed(0)}m
+                                    </td>
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                      {Object.keys(unassignedReasons).length > 0 && (
+                        <div className="mt-2 border-t border-border-subtle pt-2 text-[10.5px] text-text-muted">
+                          Unassigned units:{' '}
+                          {Object.entries(unassignedReasons)
+                            .map(([uid, rsn]) => `${uid} (${rsn})`)
+                            .join(', ')}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="rounded-lg border border-border-subtle bg-surface p-3">
+                      <div className="mb-2 flex items-center justify-between">
+                        <h4 className="text-[12.5px] font-semibold text-text-primary">
+                          Active Sector Tasks ({hcmapcState.active_tasks.length})
+                        </h4>
+                        <span className="font-mono text-[10.5px] text-text-dim tabular-nums">
+                          {hcmapcState.coalition_cells.length} coalition cells
+                        </span>
+                      </div>
+                      {hcmapcState.active_tasks.length === 0 ? (
+                        <p className="text-[11.5px] text-text-muted">
+                          No open tactical tasks at this step.
+                        </p>
+                      ) : (
+                        <div className="space-y-1.5">
+                          {hcmapcState.active_tasks.slice(0, 6).map((t) => (
+                            <div
+                              key={t.task_id}
+                              className="flex flex-wrap items-center justify-between gap-2 rounded border border-border-subtle bg-card px-2.5 py-1.5 text-[11px] tabular-nums"
+                            >
+                              <div className="min-w-0">
+                                <span className="font-mono font-semibold text-text-primary">
+                                  {t.task_id}
+                                </span>
+                                <span className="ml-1.5 rounded bg-elevated px-1 py-0.2 font-mono text-[9.5px] text-accent-bright">
+                                  {t.tactic}
+                                </span>
+                                <span className="ml-1.5 text-text-muted">
+                                  ({t.fire_cell[0]},{t.fire_cell[1]}) · {t.sector_type}
+                                </span>
+                              </div>
+                              <div className="font-mono text-[10.5px] text-text-secondary">
+                                Effort {t.remaining_effort_units.toFixed(1)}/{t.required_effort_units.toFixed(1)} ·{' '}
+                                {Math.round(t.predicted_intensity_kw_per_m)} kW/m
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <p className="text-[12px] text-text-muted">
+                  Predictive fronts unavailable: {hcmapcState.predicted_fire_fronts.reason ?? 'inactive'}.
+                </p>
+              )}
+            </section>
+          </div>
+        )}
+
+        {/* Lexicographic Candidate Ranking (when optimization payload is present) */}
+        {opt && (
+          <>
 
         {/* Recommended Strategy Summary */}
         {winner && (
@@ -332,12 +686,14 @@ export function ContainmentView() {
           {/* Candidate Ranking Table */}
           <section className="rounded-xl border border-border-subtle bg-card">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle px-4 py-3">
-              <h3 className="text-[15px] font-semibold text-text-primary">
-                Candidate Ranking ({cands.length})
-              </h3>
-              <span className="text-[12px] text-text-muted">
-                Select any row to compare with baselines
-              </span>
+              <div>
+                <h3 className="text-[15px] font-semibold text-text-primary">
+                  Candidate Ranking ({cands.length})
+                </h3>
+                <span className="text-[12px] text-text-muted">
+                  Select any row to compare with baselines
+                </span>
+              </div>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full min-w-[660px] text-left text-[12.5px] tabular-nums">
@@ -363,7 +719,15 @@ export function ContainmentView() {
                     return (
                       <tr
                         key={c.candidate_id}
+                        tabIndex={0}
+                        aria-selected={active}
                         onClick={() => setSelectedCandidateId(c.candidate_id)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            setSelectedCandidateId(c.candidate_id);
+                          }
+                        }}
                         className={`cursor-pointer transition-colors ${
                           active ? 'bg-accent-soft/75' : 'hover:bg-elevated/60'
                         }`}
@@ -505,6 +869,30 @@ export function ContainmentView() {
                       selected.empirical_relation,
                       RELATION_LABELS,
                       'BASELINE_ANCHOR',
+                    )}
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <dt className="text-text-muted">Tier 1 Protected-Region Exposure</dt>
+                  <dd className="text-right font-mono tabular-nums">
+                    {opt.effective_asset_tier_enabled &&
+                    selected.metrics.new_exposed_assets_count !== null &&
+                    Number.isFinite(selected.metrics.new_exposed_assets_count) ? (
+                      <span className="text-text-primary">
+                        {selected.metrics.new_exposed_assets_count.toFixed(0)} assets
+                        {selected.metrics.new_exposed_criticality_sum !== null &&
+                        Number.isFinite(selected.metrics.new_exposed_criticality_sum)
+                          ? ` (${selected.metrics.new_exposed_criticality_sum.toFixed(1)} crit.)`
+                          : ''}
+                      </span>
+                    ) : (
+                      <span
+                        className="text-text-muted"
+                        title="Protected-region vulnerability exposure is unavailable; see Scientific scope and limitations"
+                        aria-label="Unavailable (not 0)"
+                      >
+                        —
+                      </span>
                     )}
                   </dd>
                 </div>
@@ -706,21 +1094,25 @@ export function ContainmentView() {
           </section>
         </div>
 
-        {/* Concise Limitations & Uncertainty */}
-        <section className="flex items-start gap-3 rounded-xl border border-border-subtle bg-surface px-4 py-3.5 text-[12.5px] leading-relaxed text-text-secondary">
-          <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#64B0E0]" aria-hidden="true" />
-          <div>
-            <strong className="font-semibold text-text-primary">Limitations &amp; Uncertainty:</strong>{' '}
-            Evaluates bounded first-step dispatch candidates on a deterministic rollout — no claim of
-            global multi-step optimality or operational certification. Confirmatory statistical
-            inference is <strong className="font-medium text-[#F0C46D]">{opt.confirmatory_inference}</strong> (
+        {/* Concise Method Scope Note */}
+        <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border-subtle bg-card px-4 py-3 text-[12.5px]">
+          <p className="min-w-0 flex-1 leading-relaxed text-text-secondary">
+            Evaluates bounded first-step dispatch candidates on a deterministic rollout (confirmatory inference:{' '}
+            <span className="font-mono text-text-primary">{opt.confirmatory_inference}</span>
             {opt.confirmatory_suppression_reasons.length > 0
-              ? opt.confirmatory_suppression_reasons
+              ? ` · ${opt.confirmatory_suppression_reasons
                   .map((r) => formatEnumLabel(r, SUPPRESSION_REASON_LABELS, r))
-                  .join(', ')
-              : 'deterministic physics run'}
-            ). Unavailable metrics are shown as N/A rather than zero.
-          </div>
+                  .join(', ')}`
+              : ''}
+            ).
+          </p>
+          <button
+            type="button"
+            onClick={openScientificScope}
+            className="shrink-0 cursor-pointer text-[12px] font-medium text-accent-bright hover:underline"
+          >
+            Scientific Scope &amp; Limitations →
+          </button>
         </section>
 
         {/* Collapsible Technical & Audit Details */}
@@ -748,8 +1140,6 @@ export function ContainmentView() {
                   ['CRN Mode', formatEnumLabel(opt.spread_model_crn_mode, CRN_MODE_LABELS, 'UNKNOWN')],
                   ['Moisture Mult.', `×${(scenario?.fuel_moisture_multiplier ?? 1).toFixed(2)}`],
                   ['Batch Status', opt.batch_completeness],
-                  ['Tier 1 Assets', opt.effective_asset_tier_enabled ? 'EVALUATED' : 'UNAVAILABLE'],
-                  ['Op. Certification', 'FALSE'],
                 ].map(([lbl, val]) => (
                   <div key={lbl} className="rounded-lg border border-border-subtle bg-surface px-3 py-2">
                     <div className="text-[11px] text-text-dim">{lbl}</div>
@@ -758,6 +1148,29 @@ export function ContainmentView() {
                     </div>
                   </div>
                 ))}
+                <div className="rounded-lg border border-border-subtle bg-surface px-3 py-2">
+                  <div className="text-[11px] text-text-dim">Tier 1 Assets</div>
+                  <div className="mt-1">
+                    {opt.effective_asset_tier_enabled ? (
+                      <span className="font-mono text-[12px] font-semibold text-[#7DD9BE]">
+                        EVALUATED
+                      </span>
+                    ) : (
+                      <span
+                        className="font-mono text-[12px] font-semibold text-text-muted"
+                        aria-label="Unavailable (not 0)"
+                      >
+                        —
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <div className="rounded-lg border border-border-subtle bg-surface px-3 py-2">
+                  <div className="text-[11px] text-text-dim">Op. Certification</div>
+                  <div className="mt-0.5 font-mono text-[12px] font-semibold text-text-primary">
+                    FALSE
+                  </div>
+                </div>
               </div>
 
               {/* 5-Tier Hierarchy */}
@@ -837,6 +1250,8 @@ export function ContainmentView() {
             </div>
           )}
         </section>
+          </>
+        )}
       </div>
     </div>
   );

@@ -16,7 +16,11 @@ from fireline.agents.contracts import (
 )
 from fireline.agents.pathfinding import compute_single_source_routes, find_shortest_path
 from fireline.agents.targets import find_burning_targets, find_engagement_cells
-from fireline.agents.traversability import TraversabilityPolicy, build_traversability_grid
+from fireline.agents.traversability import (
+    TraversabilityPolicy,
+    build_traversability_grid,
+    get_static_traversability_components,
+)
 from fireline.contracts.dataset import FirelineDataset
 from fireline.contracts.units import UnitStatus
 from fireline.contracts.weather import wind_from_deg_to_enu_vector
@@ -180,6 +184,22 @@ class NearestFeasibleDispatchPolicy:
                     )
                 )
                 continue
+            prof = getattr(u.spec, "resource_profile", None)
+            lpu = prof.capabilities.litres_per_suppression_unit if prof is not None else None
+            if (
+                u.water_tank_capacity_litres is not None
+                and u.remaining_water_litres is not None
+                and u.remaining_water_litres <= 1e-9
+                and lpu is not None
+            ):
+                rejections.append(
+                    AssignmentRejection(
+                        unit_id=uid,
+                        fire_cell=None,
+                        reason="WATER_TANK_EMPTY_REQUIRES_REFILL",
+                    )
+                )
+                continue
             eligible_units.append(u)
 
         if not eligible_units:
@@ -203,21 +223,19 @@ class NearestFeasibleDispatchPolicy:
         allow_direct = (
             cfg.engagement_range_cells == 0 or cfg.allow_direct_target_cell_fallback
         )
+        rows, cols = dataset.grid.shape
+        eng_r = cfg.engagement_range_cells
         for u in eligible_units:
-            other_occupied = reserved_cells - {u.position}
-            # Indirect engagement NEVER allows transiting active fire cells (matches controller).
-            trav_indirect = build_traversability_grid(
-                dataset,
-                unit_constraints=u.movement_constraints,
-                policy=traversability_policy,
-                active_fire_mask=active_fire_mask,
-                occupied_cells=other_occupied,
-                allowed_goal_cells=(),
+            base_trav, comp_labels = get_static_traversability_components(
+                dataset, unit_constraints=u.movement_constraints, policy=traversability_policy
             )
+            u_comp = int(comp_labels[u.position]) if bool(base_trav[u.position]) else 0
+            other_occupied = reserved_cells - {u.position}
 
             target_eng_map: dict[tuple[int, int], tuple[tuple[tuple[int, int], float], ...]] = {}
             indirect_goals: set[tuple[int, int]] = set()
             direct_routes: dict[tuple[int, int], PlannedRoute] = {}
+            trav_indirect = None
 
             for fc in eligible_targets:
                 if cfg.require_full_suppression_capacity and required_effort_fn is not None:
@@ -231,6 +249,23 @@ class NearestFeasibleDispatchPolicy:
                             )
                         )
                         continue
+                if u_comp > 0:
+                    r0 = max(0, fc[0] - eng_r)
+                    r1 = min(rows, fc[0] + eng_r + 1)
+                    c0 = max(0, fc[1] - eng_r)
+                    c1 = min(cols, fc[1] + eng_r + 1)
+                    if not bool((comp_labels[r0:r1, c0:c1] == u_comp).any()):
+                        continue
+                if trav_indirect is None:
+                    # Indirect engagement NEVER allows transiting active fire cells (matches controller).
+                    trav_indirect = build_traversability_grid(
+                        dataset,
+                        unit_constraints=u.movement_constraints,
+                        policy=traversability_policy,
+                        active_fire_mask=active_fire_mask,
+                        occupied_cells=other_occupied,
+                        allowed_goal_cells=(),
+                    )
                 eng_list: tuple[tuple[tuple[int, int], float], ...] = ()
                 if cfg.engagement_range_cells > 0:
                     eng_list = find_engagement_cells(
@@ -243,10 +278,22 @@ class NearestFeasibleDispatchPolicy:
                         unit_position=u.position,
                     )
                 if eng_list:
-                    target_eng_map[fc] = eng_list
-                    for ecell, _ in eng_list:
-                        indirect_goals.add(ecell)
-                elif allow_direct:
+                    if u_comp > 0:
+                        filt_eng = tuple(
+                            (ecell, d_m)
+                            for ecell, d_m in eng_list
+                            if int(comp_labels[ecell]) == u_comp
+                        )
+                    else:
+                        filt_eng = eng_list
+                    if filt_eng:
+                        target_eng_map[fc] = filt_eng
+                        for ecell, _ in filt_eng:
+                            indirect_goals.add(ecell)
+                        continue
+                if not eng_list and allow_direct:
+                    if u_comp > 0 and int(comp_labels[fc]) != u_comp:
+                        continue
                     # Direct target cell fc may be entered ONLY as the terminal goal of
                     # a route to fc itself (never as an intermediate transit cell to F2).
                     if u.movement_constraints.allow_active_fire_traversal:
@@ -452,7 +499,7 @@ _MOORE8_DIRS: tuple[tuple[int, int, float, float], ...] = (
 )
 
 
-DEFAULT_BURNOUT_SAFETY_MARGIN_MIN: float = 0.05
+DEFAULT_BURNOUT_SAFETY_MARGIN_MIN: float = 0.25
 
 
 def compute_target_spread_risk(
@@ -483,10 +530,17 @@ def compute_target_spread_risk(
     wind_gain = min(2.5, max(0.25, wind_speed_ms / max(0.5, wind_speed_scale_m_s)))
     src_elev = float(elev[fr, fcol]) if elev is not None else 0.0
 
+    nb_code = int(CellState.NON_BURNABLE)
     for dr, dc, ue, un in _MOORE8_DIRS:
         nr, nc = fr + dr, fcol + dc
         if not (0 <= nr < rows and 0 <= nc < cols):
             continue
+        if abs(dr) == 1 and abs(dc) == 1:
+            if (
+                int(sim_state.cell_state[fr, nc]) == nb_code
+                or int(sim_state.cell_state[nr, fcol]) == nb_code
+            ):
+                continue
         if int(sim_state.cell_state[nr, nc]) != int(CellState.UNBURNED):
             continue
         nfuel = float(sim_state.fuel_remaining[nr, nc])
@@ -669,6 +723,16 @@ class RiskAwareDispatchPolicy:
             if u.remaining_capacity_units < max(1e-12, cfg.min_dispatch_capacity_units):
                 rejections.append(AssignmentRejection(uid, None, "INSUFFICIENT_REMAINING_CAPACITY"))
                 continue
+            prof = getattr(u.spec, "resource_profile", None)
+            lpu = prof.capabilities.litres_per_suppression_unit if prof is not None else None
+            if (
+                u.water_tank_capacity_litres is not None
+                and u.remaining_water_litres is not None
+                and u.remaining_water_litres <= 1e-9
+                and lpu is not None
+            ):
+                rejections.append(AssignmentRejection(uid, None, "WATER_TANK_EMPTY_REQUIRES_REFILL"))
+                continue
             eligible_units.append(u)
 
         if not eligible_units:
@@ -699,17 +763,16 @@ class RiskAwareDispatchPolicy:
         burned_out_before_done: set[tuple[str, tuple[int, int]]] = set()
         unit_target_feasible: set[tuple[str, tuple[int, int]]] = set()
 
+        rows, cols = dataset.grid.shape
+        eng_r = cfg.engagement_range_cells
         for u in eligible_units:
             eff_rate = max(1e-9, float(u.suppression_rate_units_per_min) * float(u.suppression_effectiveness))
-            other_occupied = reserved_cells - {u.position}
-            trav_indirect = build_traversability_grid(
-                dataset,
-                unit_constraints=u.movement_constraints,
-                policy=traversability_policy,
-                active_fire_mask=active_fire_mask,
-                occupied_cells=other_occupied,
-                allowed_goal_cells=(),
+            base_trav, comp_labels = get_static_traversability_components(
+                dataset, unit_constraints=u.movement_constraints, policy=traversability_policy
             )
+            u_comp = int(comp_labels[u.position]) if bool(base_trav[u.position]) else 0
+            other_occupied = reserved_cells - {u.position}
+            trav_indirect = None
             target_eng_map: dict[tuple[int, int], tuple[tuple[tuple[int, int], float], ...]] = {}
             indirect_goals: set[tuple[int, int]] = set()
             direct_routes: dict[tuple[int, int], PlannedRoute] = {}
@@ -724,6 +787,22 @@ class RiskAwareDispatchPolicy:
                             AssignmentRejection(u.unit_id, fc, "INSUFFICIENT_CAPACITY_FOR_FULL_SUPPRESSION")
                         )
                         continue
+                if u_comp > 0:
+                    r0 = max(0, fc[0] - eng_r)
+                    r1 = min(rows, fc[0] + eng_r + 1)
+                    c0 = max(0, fc[1] - eng_r)
+                    c1 = min(cols, fc[1] + eng_r + 1)
+                    if not bool((comp_labels[r0:r1, c0:c1] == u_comp).any()):
+                        continue
+                if trav_indirect is None:
+                    trav_indirect = build_traversability_grid(
+                        dataset,
+                        unit_constraints=u.movement_constraints,
+                        policy=traversability_policy,
+                        active_fire_mask=active_fire_mask,
+                        occupied_cells=other_occupied,
+                        allowed_goal_cells=(),
+                    )
                 eng_list: tuple[tuple[tuple[int, int], float], ...] = ()
                 if cfg.engagement_range_cells > 0:
                     eng_list = find_engagement_cells(
@@ -736,10 +815,19 @@ class RiskAwareDispatchPolicy:
                         unit_position=u.position,
                     )
                 if eng_list:
-                    target_eng_map[fc] = eng_list
-                    for ecell, _ in eng_list:
-                        indirect_goals.add(ecell)
-                elif allow_direct:
+                    filt_eng = (
+                        tuple((ecell, d_m) for ecell, d_m in eng_list if int(comp_labels[ecell]) == u_comp)
+                        if u_comp > 0
+                        else eng_list
+                    )
+                    if filt_eng:
+                        target_eng_map[fc] = filt_eng
+                        for ecell, _ in filt_eng:
+                            indirect_goals.add(ecell)
+                        continue
+                if not eng_list and allow_direct:
+                    if u_comp > 0 and int(comp_labels[fc]) != u_comp:
+                        continue
                     trav_direct = (
                         trav_indirect
                         if u.movement_constraints.allow_active_fire_traversal

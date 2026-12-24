@@ -66,7 +66,11 @@ import numpy as np
 from affine import Affine
 
 from fireline.contracts.dataset import FirelineDataset
-from fireline.contracts.grid import GridSpec
+from fireline.contracts.grid import (
+    GridSpec,
+    diagonal_corner_clearance_slice,
+    is_diagonal_corner_clear,
+)
 from fireline.contracts.scenarios import ScenarioSpec
 from fireline.contracts.validation import (
     DatasetValidationError,
@@ -81,6 +85,10 @@ from fireline.simulation.physics_params import (
     PhysicsSpreadParameters,
     SimulationCapabilityReport,
     assess_physics_capabilities,
+)
+from fireline.simulation.spotting import (
+    SpottingAttemptRecord,
+    execute_spotting_step,
 )
 from fireline.simulation.spread_base import SpreadEnvironment, SpreadProposal
 from fireline.simulation.state import CellState, SimulationConfig, SimulationState
@@ -496,8 +504,42 @@ def evaluate_neighbor_links(
             )
             continue
 
+        if abs(g.drow) == 1 and abs(g.dcol) == 1 and not is_diagonal_corner_clear(
+            bm, source_row, source_col, tr, tc, require_both_orthogonal=True
+        ):
+            results.append(
+                DirectionalLinkDiagnostic(
+                    direction=g.name,
+                    source_row=source_row,
+                    source_col=source_col,
+                    target_row=tr,
+                    target_col=tc,
+                    distance_m=g.distance_m,
+                    directional_slope=None,
+                    wind_alignment_cos=cos_w,
+                    f_wind=fw,
+                    f_slope=0.0,
+                    f_fuel=float(compute_fuel_factor(fuel_arr[tr, tc], p)),
+                    f_moisture=float(compute_moisture_factor(moist_arr[tr, tc], p)),
+                    f_class=float(class_arr[tr, tc]),
+                    ros_m_per_min=0.0,
+                    travel_time_min=float("inf"),
+                    blocked_reason="DIAGONAL_CORNER_OBSTRUCTED",
+                    provenance_summary=prov_summary,
+                )
+            )
+            continue
+
         dst_elev_ok = bool(elev_valid[tr, tc] and np.isfinite(elev[tr, tc]))
-        if not (src_elev_ok and dst_elev_ok):
+        corner_elev_ok = True
+        if abs(g.drow) == 1 and abs(g.dcol) == 1:
+            corner_elev_ok = bool(
+                elev_valid[source_row, tc]
+                and np.isfinite(elev[source_row, tc])
+                and elev_valid[tr, source_col]
+                and np.isfinite(elev[tr, source_col])
+            )
+        if not (src_elev_ok and dst_elev_ok and corner_elev_ok):
             results.append(
                 DirectionalLinkDiagnostic(
                     direction=g.name,
@@ -600,7 +642,10 @@ class PhysicsInformedSpreadModel:
             "_dir_slope_factor",
             "_link_valid_static",
             "_moisture_factor",
+            "_moist_arr",
             "_class_mult",
+            "_landcover_arr",
+            "_canopy_arr",
             "_dataset_has_fuel_layer",
             "_profile_fuel_arr",
         }
@@ -619,6 +664,12 @@ class PhysicsInformedSpreadModel:
             "_max_ros_observed",
             "_mean_ros_active_sum",
             "_ros_step_samples",
+            "_spotting_potential_events",
+            "_spotting_successful_landings",
+            "_spotting_successful_ignitions",
+            "_spotting_failed_attempts",
+            "_spotting_across_water",
+            "_spotting_across_non_burnable",
         }
     )
 
@@ -648,7 +699,10 @@ class PhysicsInformedSpreadModel:
         self._dir_slope_factor: np.ndarray | None = None  # (8, H, W)
         self._link_valid_static: np.ndarray | None = None  # (8, H, W) bool
         self._moisture_factor: np.ndarray | None = None  # (H, W)
+        self._moist_arr: np.ndarray | None = None  # (H, W) raw % for spotting stage D
         self._class_mult: np.ndarray | None = None  # (H, W)
+        self._landcover_arr: np.ndarray | None = None  # (H, W) int32 or None
+        self._canopy_arr: np.ndarray | None = None  # (H, W) float64 or None
         self._dataset_has_fuel_layer: bool = True
         self._profile_fuel_arr: np.ndarray | None = None
 
@@ -664,6 +718,12 @@ class PhysicsInformedSpreadModel:
         self._max_ros_observed: float = 0.0
         self._mean_ros_active_sum: float = 0.0
         self._ros_step_samples: int = 0
+        self._spotting_potential_events: int = 0
+        self._spotting_successful_landings: int = 0
+        self._spotting_successful_ignitions: int = 0
+        self._spotting_failed_attempts: int = 0
+        self._spotting_across_water: int = 0
+        self._spotting_across_non_burnable: int = 0
 
     def initialize_run(
         self,
@@ -711,13 +771,33 @@ class PhysicsInformedSpreadModel:
         self._elev = elev
         self._elev_valid = elev_valid
 
-        moist_arr = _resolve_moisture_array(
-            dataset, self.estimated_profile, self._effective_moisture_multiplier
+        moist_arr = np.array(
+            _resolve_moisture_array(
+                dataset, self.estimated_profile, self._effective_moisture_multiplier
+            ),
+            dtype=np.float64,
+            copy=True,
         )
+        moist_arr.setflags(write=False)
+        self._moist_arr = moist_arr
         moist_valid = np.isfinite(moist_arr)
         f_moist = np.where(moist_valid, compute_moisture_factor(moist_arr, self.params), 0.0)
         f_moist.setflags(write=False)
         self._moisture_factor = f_moist
+        lc_layer = dataset.get_layer("landcover_code")
+        if lc_layer is not None:
+            lc_arr = np.array(lc_layer.data, dtype=np.int32, copy=True)
+            lc_arr.setflags(write=False)
+            self._landcover_arr = lc_arr
+        else:
+            self._landcover_arr = None
+        canopy_layer = dataset.get_layer("canopy_cover_fraction")
+        if canopy_layer is not None:
+            cov_arr = np.array(canopy_layer.data, dtype=np.float64, copy=True)
+            cov_arr.setflags(write=False)
+            self._canopy_arr = cov_arr
+        else:
+            self._canopy_arr = None
         class_mult = np.array(_resolve_class_multipliers(dataset, self.params), dtype=np.float64, copy=True)
         class_mult.setflags(write=False)
         self._class_mult = class_mult
@@ -735,6 +815,10 @@ class PhysicsInformedSpreadModel:
             self._profile_fuel_arr = None
 
         # Precompute static directional slope factor and static validity across all 8 links.
+        # Diagonal transitions require both intervening orthogonal cells to be statically
+        # passable (non-water / burnable with valid elevation) so fire cannot cut across
+        # pinched water or non-burnable corners.
+        surface_passable = elev_valid & (initial_state.cell_state != int(CellState.NON_BURNABLE))
         dir_slope_factor = np.zeros((8, rows, cols), dtype=np.float64)
         link_valid_static = np.zeros((8, rows, cols), dtype=bool)
         for g in self._geom:
@@ -753,6 +837,11 @@ class PhysicsInformedSpreadModel:
                 & elev_valid[r_dst_s:r_dst_e, c_dst_s:c_dst_e]
                 & (initial_state.cell_state[r_dst_s:r_dst_e, c_dst_s:c_dst_e] != int(CellState.NON_BURNABLE))
             )
+            corner_ok = diagonal_corner_clearance_slice(
+                surface_passable, dr, dc, require_both_orthogonal=True
+            )
+            if corner_ok is not None:
+                valid_pair = valid_pair & corner_ok
             slope_ab = (
                 elev[r_dst_s:r_dst_e, c_dst_s:c_dst_e]
                 - elev[r_src_s:r_src_e, c_src_s:c_src_e]
@@ -783,6 +872,12 @@ class PhysicsInformedSpreadModel:
         self._max_ros_observed = 0.0
         self._mean_ros_active_sum = 0.0
         self._ros_step_samples = 0
+        self._spotting_potential_events = 0
+        self._spotting_successful_landings = 0
+        self._spotting_successful_ignitions = 0
+        self._spotting_failed_attempts = 0
+        self._spotting_across_water = 0
+        self._spotting_across_non_burnable = 0
         self._initialized = True
 
     def _compute_step_ros_grid(
@@ -950,7 +1045,8 @@ class PhysicsInformedSpreadModel:
         rng: np.random.Generator,
     ) -> SpreadProposal:
         """Advance piecewise-constant MTT front across interval [t_start, t_end)."""
-        del rng  # Strictly deterministic solver.
+        if not self.params.enable_spotting:
+            del rng  # Strictly deterministic solver when spotting is disabled.
 
         if not self._initialized:
             self.initialize_run(current_state, environment.dataset)
@@ -1290,6 +1386,101 @@ class PhysicsInformedSpreadModel:
         if suppressed_during_step.any():
             self._edge_progress[:, suppressed_during_step] = 0.0
 
+        # Stage 5B (optional): Separate physics-informed four-stage firebrand spotting.
+        # Runs strictly after direct MTT arrival resolution so it never overrides direct
+        # Moore-8 surface spread or masks water-barrier corner topology.
+        spotting_attempts_meta: tuple[dict[str, Any], ...] = ()
+        spotting_ignited_coords: tuple[tuple[int, int], ...] = ()
+        spotting_step_counts: dict[str, int] = {}
+        if self.params.enable_spotting and burning_now.any():
+            assert self._elev is not None
+            assert self._elev_valid is not None
+            assert self._moist_arr is not None
+            assert self._moisture_factor is not None
+            assert self._class_mult is not None
+
+            w_east, w_north = wind_from_deg_to_enu_vector(wind_from_deg)
+            f_wind_head, _ = compute_wind_factor(
+                wind_speed, wind_from_deg, float(w_east), float(w_north), self.params
+            )
+            if self._dataset_has_fuel_layer:
+                fuel_for_spot = current_state.fuel_remaining.astype(np.float64, copy=False)
+            else:
+                assert self._profile_fuel_arr is not None
+                fuel_for_spot = np.where(
+                    current_state.fuel_remaining > np.float32(0.0),
+                    self._profile_fuel_arr,
+                    0.0,
+                )
+            f_fuel_src = compute_fuel_factor(fuel_for_spot, self.params)
+            intrinsic_head_ros = np.where(
+                burning_now,
+                self.params.base_ros_m_per_min
+                * float(f_wind_head)
+                * f_fuel_src
+                * self._moisture_factor
+                * self._class_mult,
+                0.0,
+            )
+
+            spot_res = execute_spotting_step(
+                step=environment.step,
+                t_start_min=t_start,
+                dt_min=dt_min,
+                burning_mask=burning_now,
+                claimed_direct_mask=claimed,
+                cell_state=current_state.cell_state,
+                fuel_remaining=fuel_for_spot,
+                moisture_arr=self._moist_arr,
+                elev_arr=self._elev,
+                elev_valid=self._elev_valid,
+                landcover_arr=self._landcover_arr,
+                canopy_arr=self._canopy_arr,
+                ros_grid=ros_grid,
+                grid=environment.grid,
+                wind_speed_m_s=wind_speed * waf,
+                wind_direction_from_deg=wind_from_deg,
+                weather_step=ws_step,
+                suppression_cutoff_minutes=cutoff_map,
+                fuel_rate_kg_m2_per_min=fuel_rate,
+                params=self.params.spotting_params,
+                rng=rng,
+                intrinsic_head_ros=intrinsic_head_ros,
+            )
+
+            if spot_res.ignited_mask.any():
+                s_rs, s_cs = np.nonzero(spot_res.ignited_mask)
+                spot_coords_list: list[tuple[int, int]] = []
+                for tr, tc in zip(s_rs.tolist(), s_cs.tolist()):
+                    t_spot = float(spot_res.ignition_times_minutes[tr, tc])
+                    claimed[tr, tc] = True
+                    self._arrival_time[tr, tc] = t_spot
+                    self._parent_row[tr, tc] = int(spot_res.source_rows[tr, tc])
+                    self._parent_col[tr, tc] = int(spot_res.source_cols[tr, tc])
+                    self._arrival_dir[tr, tc] = -2  # Sentinel for firebrand spot ignition
+                    new_active_start_times[(tr, tc)] = t_spot
+                    spot_coords_list.append((tr, tc))
+                spotting_ignited_coords = tuple(spot_coords_list)
+
+            self._spotting_potential_events += spot_res.potential_firebrand_events
+            self._spotting_successful_landings += spot_res.successful_landings
+            self._spotting_successful_ignitions += spot_res.successful_spot_ignitions
+            self._spotting_failed_attempts += spot_res.failed_ignition_attempts
+            self._spotting_across_water += spot_res.spot_fires_across_water
+            self._spotting_across_non_burnable += spot_res.spot_fires_across_non_burnable
+
+            spotting_attempts_meta = tuple(
+                rec.to_metadata_dict() for rec in spot_res.attempt_records
+            )
+            spotting_step_counts = {
+                "potential_firebrand_events": spot_res.potential_firebrand_events,
+                "successful_landings": spot_res.successful_landings,
+                "successful_spot_ignitions": spot_res.successful_spot_ignitions,
+                "failed_ignition_attempts": spot_res.failed_ignition_attempts,
+                "spot_fires_across_water": spot_res.spot_fires_across_water,
+                "spot_fires_across_non_burnable": spot_res.spot_fires_across_non_burnable,
+            }
+
         self._prev_burning_mask = (
             (burning_now | claimed) & (~suppressed_during_step) & (~burned_out_midstep)
         )
@@ -1300,19 +1491,25 @@ class PhysicsInformedSpreadModel:
             for (ar, ac), t_arr in new_active_start_times.items():
                 step_ignition_times[ar, ac] = float(t_arr)
 
+        proposal_meta: dict[str, Any] = {
+            "t_start_min": t_start,
+            "t_end_min": t_end,
+            "wind_speed_m_s": wind_speed,
+            "adjusted_wind_speed_m_s": wind_speed * waf,
+            "wind_direction_from_deg": wind_from_deg,
+            "persisting_source_cells": int(persisting_mask.sum()),
+            "arrived_this_interval": int(claimed.sum()),
+        }
+        if spotting_attempts_meta or spotting_step_counts:
+            proposal_meta["spotting_attempts"] = spotting_attempts_meta
+            proposal_meta["spotting_ignited_coords"] = spotting_ignited_coords
+            proposal_meta["spotting_summary"] = spotting_step_counts
+
         return SpreadProposal(
             proposed_ignitions=claimed,
             model_name=self.model_name,
             model_kind=self.model_kind,
-            metadata={
-                "t_start_min": t_start,
-                "t_end_min": t_end,
-                "wind_speed_m_s": wind_speed,
-                "adjusted_wind_speed_m_s": wind_speed * waf,
-                "wind_direction_from_deg": wind_from_deg,
-                "persisting_source_cells": int(persisting_mask.sum()),
-                "arrived_this_interval": int(claimed.sum()),
-            },
+            metadata=proposal_meta,
             ignition_times_minutes=step_ignition_times,
         )
 
@@ -1397,7 +1594,10 @@ class PhysicsInformedSpreadModel:
             "_dir_slope_factor",
             "_link_valid_static",
             "_moisture_factor",
+            "_moist_arr",
             "_class_mult",
+            "_landcover_arr",
+            "_canopy_arr",
             "_profile_fuel_arr",
         ):
             arr = getattr(self, attr)
@@ -1434,6 +1634,12 @@ class PhysicsInformedSpreadModel:
         clone._max_ros_observed = float(self._max_ros_observed)
         clone._mean_ros_active_sum = float(self._mean_ros_active_sum)
         clone._ros_step_samples = int(self._ros_step_samples)
+        clone._spotting_potential_events = int(self._spotting_potential_events)
+        clone._spotting_successful_landings = int(self._spotting_successful_landings)
+        clone._spotting_successful_ignitions = int(self._spotting_successful_ignitions)
+        clone._spotting_failed_attempts = int(self._spotting_failed_attempts)
+        clone._spotting_across_water = int(self._spotting_across_water)
+        clone._spotting_across_non_burnable = int(self._spotting_across_non_burnable)
         return clone
 
     def has_active_fronts(self, state: SimulationState) -> bool:
@@ -1475,6 +1681,8 @@ class PhysicsInformedSpreadModel:
             dst_ok = unburned_ok[r_dst_s:r_dst_e, c_dst_s:c_dst_e]
             if self._last_ros_grid is not None:
                 ros_ok = self._last_ros_grid[g.index, r_src_s:r_src_e, c_src_s:c_src_e] > 0.0
+            elif self._link_valid_static is not None:
+                ros_ok = self._link_valid_static[g.index, r_src_s:r_src_e, c_src_s:c_src_e]
             else:
                 ros_ok = True
             if (prog_ok & dst_ok & ros_ok).any():
@@ -1489,11 +1697,22 @@ class PhysicsInformedSpreadModel:
         out.setflags(write=False)
         return out
 
+    def get_spotting_summary(self) -> dict[str, Any]:
+        return {
+            "enabled": bool(self.params.enable_spotting),
+            "potential_firebrand_events": self._spotting_potential_events,
+            "successful_landings": self._spotting_successful_landings,
+            "successful_spot_ignitions": self._spotting_successful_ignitions,
+            "failed_ignition_attempts": self._spotting_failed_attempts,
+            "spot_fires_across_water": self._spotting_across_water,
+            "spot_fires_across_non_burnable": self._spotting_across_non_burnable,
+        }
+
     def get_spread_diagnostics(self) -> dict[str, Any]:
         if self._arrival_time is None:
             return {}
         finite = np.isfinite(self._arrival_time)
-        return {
+        out: dict[str, Any] = {
             "solver_formulation": SOLVER_FORMULATION_NAME,
             "front_persistence_policy": self.params.front_persistence_policy.value,
             "front_persistence_min_progress": self.params.front_persistence_min_progress,
@@ -1513,6 +1732,9 @@ class PhysicsInformedSpreadModel:
             else 0.0,
             "effective_moisture_multiplier": self._effective_moisture_multiplier,
         }
+        if self.params.enable_spotting or self._spotting_potential_events > 0:
+            out["spotting"] = self.get_spotting_summary()
+        return out
 
     def get_capability_report(self) -> dict[str, Any]:
         return self._capability_report.to_dict() if self._capability_report else {}
@@ -1541,6 +1763,13 @@ class PhysicsInformedSpreadModel:
         }
 
     def get_limitations(self) -> tuple[str, ...]:
+        spotting_note = (
+            "Firebrand spotting enabled via reduced-order Albini/NWCG & Schroeder-inspired "
+            "approximation (stand tree height, species, DBH, particle size, and wind gusts are "
+            "unavailable; results are NOT calibrated historical spot predictions)."
+            if self.params.enable_spotting
+            else "Does not model super-links, ember spotting, crown-fire transition, or radiant preheating."
+        )
         return (
             f"Solver is an {SOLVER_FORMULATION_NAME}, NOT classical continuous-wavelet Finney (2002) FlamMap MTT (up to ~8.21% octagonal path anisotropy).",
             "Reduced-order factorized ROS model; NOT a calibrated Rothermel (1972) fuel-bed or midflame-wind implementation.",
@@ -1551,6 +1780,6 @@ class PhysicsInformedSpreadModel:
             f"Wind adjustment factor: {self.params.wind_adjustment_factor} ({self.params.wind_adjustment_provenance}).",
             f"Source-cell burnout front-persistence policy: {self.params.front_persistence_policy.value} (min_progress={self.params.front_persistence_min_progress}).",
             "Piecewise-constant environmental forcing within each 10-minute interval.",
-            "Does not model super-links, ember spotting, crown-fire transition, or radiant preheating.",
+            spotting_note,
             f"Calibration status: {self.params.calibration_status}.",
         )

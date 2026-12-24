@@ -1,0 +1,93 @@
+{
+  "phase": "after",
+  "base_url": "http://127.0.0.1:5173",
+  "api_url": "http://127.0.0.1:8787",
+  "health_status": "OK",
+  "step_text_after_run_full": "Replay +24 Weather Step 72/72(12h 00m) \u25c6 Simulation step timeline \u25c6 Dispatch \u00b7 Step 12 10 min / step 0.5\u00d7 1\u00d7 2\u00d7 4\u00d7 4.6 m/s \u2192 ENE",
+  "weather_modal_verified": false,
+  "weather_modal_note": "Session Weather & Horizon Continuity |  | Supply explicit observed or causal forecast weather records (`POST /weather`) without silent extrapolation. |  | Covered Until | Step 95 | First Missing | Covered | Obs / Fc / Synth | 0 / 24 / 0 | Horizon | 72/96 steps | Forecast / Observed | Synthetic Future | Policy Only | Category | FORECAST (Causal Dashed) | OBSERVED (Solid) | Start Step | End Step (In",
+  "responsive_checks": {
+    "768px": {
+      "scrollWidth": 768,
+      "innerWidth": 768
+    },
+    "390px": {
+      "scrollWidth": 390,
+      "innerWidth": 390
+    },
+    "375px": {
+      "scrollWidth": 375,
+      "innerWidth": 375
+    }
+  },
+  "screenshots": [
+    {
+      "name": "after_overview.png",
+      "repo": "benchmarks\\phase9_experiments\\visual_evidence\\after\\after_overview.png",
+      "brain": "C:\\Users\\admin\\.gemini\\antigravity\\brain\\d010316a-efd5-4fb3-a72c-11397797b80b\\after_overview.png",
+      "desc": "Command Twin overview on initial live backend load"
+    },
+    {
+      "name": "after_twin_2d.png",
+      "repo": "benchmarks\\phase9_experiments\\visual_evidence\\after\\after_twin_2d.png",
+      "brain": "C:\\Users\\admin\\.gemini\\antigravity\\brain\\d010316a-efd5-4fb3-a72c-11397797b80b\\after_twin_2d.png",
+      "desc": "Twin 2D tactical grid after live full simulation"
+    },
+    {
+      "name": "after_weather_modal.png",
+      "repo": "benchmarks\\phase9_experiments\\visual_evidence\\after\\after_weather_modal.png",
+      "brain": "C:\\Users\\admin\\.gemini\\antigravity\\brain\\d010316a-efd5-4fb3-a72c-11397797b80b\\after_weather_modal.png",
+      "desc": "Interactive WeatherUpdateModal dialog with forecast inputs"
+    },
+    {
+      "name": "after_twin_3d.png",
+      "repo": "benchmarks\\phase9_experiments\\visual_evidence\\after\\after_twin_3d.png",
+      "brain": "C:\\Users\\admin\\.gemini\\antigravity\\brain\\d010316a-efd5-4fb3-a72c-11397797b80b\\after_twin_3d.png",
+      "desc": "Twin 3D heightfield canvas on live dataset"
+    },
+    {
+      "name": "after_containment.png",
+      "repo": "benchmarks\\phase9_experiments\\visual_evidence\\after\\after_containment.png",
+      "brain": "C:\\Users\\admin\\.gemini\\antigravity\\brain\\d010316a-efd5-4fb3-a72c-11397797b80b\\after_containment.png",
+      "desc": "Plan/Containment candidates and baseline comparison"
+    },
+    {
+      "name": "after_analytics.png",
+      "repo": "benchmarks\\phase9_experiments\\visual_evidence\\after\\after_analytics.png",
+      "brain": "C:\\Users\\admin\\.gemini\\antigravity\\brain\\d010316a-efd5-4fb3-a72c-11397797b80b\\after_analytics.png",
+      "desc": "Analytics progression charts and forcing curves"
+    },
+    {
+      "name": "after_blackout_intel.png",
+      "repo": "benchmarks\\phase9_experiments\\visual_evidence\\after\\after_blackout_intel.png",
+      "brain": "C:\\Users\\admin\\.gemini\\antigravity\\brain\\d010316a-efd5-4fb3-a72c-11397797b80b\\after_blackout_intel.png",
+      "desc": "BLACKOUT causal sensor replay and forecasts"
+    },
+    {
+      "name": "after_provenance_data.png",
+      "repo": "benchmarks\\phase9_experiments\\visual_evidence\\after\\after_provenance_data.png",
+      "brain": "C:\\Users\\admin\\.gemini\\antigravity\\brain\\d010316a-efd5-4fb3-a72c-11397797b80b\\after_provenance_data.png",
+      "desc": "Data provenance, quality warnings, and audit status"
+    },
+    {
+      "name": "after_tablet_768.png",
+      "repo": "benchmarks\\phase9_experiments\\visual_evidence\\after\\after_tablet_768.png",
+      "brain": "C:\\Users\\admin\\.gemini\\antigravity\\brain\\d010316a-efd5-4fb3-a72c-11397797b80b\\after_tablet_768.png",
+      "desc": "Tablet 768x1024 responsive Twin overview"
+    },
+    {
+      "name": "after_mobile_390.png",
+      "repo": "benchmarks\\phase9_experiments\\visual_evidence\\after\\after_mobile_390.png",
+      "brain": "C:\\Users\\admin\\.gemini\\antigravity\\brain\\d010316a-efd5-4fb3-a72c-11397797b80b\\after_mobile_390.png",
+      "desc": "Mobile 390x844 responsive Twin overview"
+    },
+    {
+      "name": "after_mobile_375.png",
+      "repo": "benchmarks\\phase9_experiments\\visual_evidence\\after\\after_mobile_375.png",
+      "brain": "C:\\Users\\admin\\.gemini\\antigravity\\brain\\d010316a-efd5-4fb3-a72c-11397797b80b\\after_mobile_375.png",
+      "desc": "Mobile 375x812 responsive Twin overview"
+    }
+  ],
+  "console_errors": [],
+  "page_errors": []
+}

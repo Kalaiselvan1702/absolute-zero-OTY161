@@ -10,8 +10,9 @@ import pandas as pd
 
 from fireline.contracts.grid import GridSpec
 from fireline.contracts.layers import Layer2D
+from fireline.contracts.logistics import LogisticsNetworkConfig
 from fireline.contracts.scenarios import IgnitionPolicy, IgnitionSpec, ScenarioSpec
-from fireline.contracts.units import UnitSpec
+from fireline.contracts.units import OperationalResourcePackage, ResourceCatalogue, UnitSpec
 from fireline.contracts.validation import (
     CapabilityCheckResult,
     CapabilityRequirement,
@@ -19,6 +20,7 @@ from fireline.contracts.validation import (
     ValidationFinding,
 )
 from fireline.contracts.weather import WeatherSeries
+from fireline.contracts.weather_continuity import WeatherTimeline
 
 
 @dataclass(frozen=True)
@@ -41,12 +43,36 @@ class FirelineDataset:
     extra_tables: dict[str, pd.DataFrame] = field(default_factory=dict)
     metadata: dict[str, Any] = field(default_factory=dict)
     diagnostics: tuple[ValidationFinding, ...] = ()
+    logistics: LogisticsNetworkConfig | None = None
+    weather_timeline: WeatherTimeline | None = None
 
     def __post_init__(self) -> None:
         if not self.dataset_name or not self.dataset_name.strip():
             raise ValueError("dataset_name must be a non-empty string")
         object.__setattr__(self, "layers", dict(self.layers))
-        object.__setattr__(self, "units", tuple(self.units))
+        normalized_units = tuple(
+            u.to_unit_spec() if isinstance(u, OperationalResourcePackage) else u
+            for u in self.units
+        )
+        object.__setattr__(self, "units", normalized_units)
+        if self.logistics is not None:
+            merged_layers = {**self.layers, **self.extra_layers}
+            self.logistics.validate_for_grid_and_fleet(
+                self.grid,
+                normalized_units,
+                available_layers=merged_layers,
+            )
+        if self.weather_timeline is not None:
+            if not isinstance(self.weather_timeline, WeatherTimeline):
+                raise TypeError(
+                    "weather_timeline must be WeatherTimeline or None, "
+                    f"got {type(self.weather_timeline).__name__}"
+                )
+            if int(self.weather_timeline.step_minutes) != int(self.grid.step_minutes):
+                raise ValueError(
+                    f"weather_timeline.step_minutes ({self.weather_timeline.step_minutes}) != "
+                    f"grid.step_minutes ({self.grid.step_minutes})"
+                )
         object.__setattr__(self, "scenarios", dict(self.scenarios))
         object.__setattr__(
             self, "demonstration_scenarios", dict(self.demonstration_scenarios)
@@ -77,6 +103,15 @@ class FirelineDataset:
     @property
     def landcover_code(self) -> Layer2D | None:
         return self.layers.get("landcover_code")
+
+    @property
+    def resource_catalogue(self) -> ResourceCatalogue:
+        """Validated typed ResourceCatalogue view over this dataset's configured units."""
+        return ResourceCatalogue.from_mixed(
+            self.units,
+            catalogue_id=f"{self.dataset_name}:resources",
+            provenance_note=self.dataset_status,
+        )
 
     @property
     def burnable_mask(self) -> Layer2D | None:

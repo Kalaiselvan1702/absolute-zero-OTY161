@@ -1,0 +1,713 @@
+{
+  "paired_seeds": [
+    20261219,
+    101,
+    202
+  ],
+  "curated_scenarios": {
+    "WOODLAND_BASELINE": {
+      "per_seed": [
+        {
+          "off": {
+            "seed": 20261219,
+            "enable_spotting": false,
+            "runtime_ms": 866.79,
+            "total_affected_cells": 462,
+            "burned_cells": 437,
+            "burning_cells": 25,
+            "potential_firebrand_events": 0,
+            "successful_landings": 0,
+            "successful_spot_ignitions": 0,
+            "failed_ignition_attempts": 0,
+            "spot_fires_across_water": 0,
+            "spot_fires_across_non_burnable": 0,
+            "fuel_mass_within_tolerance": true
+          },
+          "on": {
+            "seed": 20261219,
+            "enable_spotting": true,
+            "runtime_ms": 1123.26,
+            "total_affected_cells": 463,
+            "burned_cells": 438,
+            "burning_cells": 25,
+            "potential_firebrand_events": 285,
+            "successful_landings": 166,
+            "successful_spot_ignitions": 9,
+            "failed_ignition_attempts": 276,
+            "spot_fires_across_water": 0,
+            "spot_fires_across_non_burnable": 0,
+            "fuel_mass_within_tolerance": true
+          }
+        },
+        {
+          "off": {
+            "seed": 101,
+            "enable_spotting": false,
+            "runtime_ms": 760.39,
+            "total_affected_cells": 462,
+            "burned_cells": 437,
+            "burning_cells": 25,
+            "potential_firebrand_events": 0,
+            "successful_landings": 0,
+            "successful_spot_ignitions": 0,
+            "failed_ignition_attempts": 0,
+            "spot_fires_across_water": 0,
+            "spot_fires_across_non_burnable": 0,
+            "fuel_mass_within_tolerance": true
+          },
+          "on": {
+            "seed": 101,
+            "enable_spotting": true,
+            "runtime_ms": 1096.31,
+            "total_affected_cells": 478,
+            "burned_cells": 454,
+            "burning_cells": 24,
+            "potential_firebrand_events": 291,
+            "successful_landings": 171,
+            "successful_spot_ignitions": 5,
+            "failed_ignition_attempts": 286,
+            "spot_fires_across_water": 0,
+            "spot_fires_across_non_burnable": 0,
+            "fuel_mass_within_tolerance": true
+          }
+        },
+        {
+          "off": {
+            "seed": 202,
+            "enable_spotting": false,
+            "runtime_ms": 863.07,
+            "total_affected_cells": 462,
+            "burned_cells": 437,
+            "burning_cells": 25,
+            "potential_firebrand_events": 0,
+            "successful_landings": 0,
+            "successful_spot_ignitions": 0,
+            "failed_ignition_attempts": 0,
+            "spot_fires_across_water": 0,
+            "spot_fires_across_non_burnable": 0,
+            "fuel_mass_within_tolerance": true
+          },
+          "on": {
+            "seed": 202,
+            "enable_spotting": true,
+            "runtime_ms": 1064.03,
+            "total_affected_cells": 465,
+            "burned_cells": 441,
+            "burning_cells": 24,
+            "potential_firebrand_events": 290,
+            "successful_landings": 161,
+            "successful_spot_ignitions": 10,
+            "failed_ignition_attempts": 280,
+            "spot_fires_across_water": 0,
+            "spot_fires_across_non_burnable": 0,
+            "fuel_mass_within_tolerance": true
+          }
+        }
+      ],
+      "summary": {
+        "mean_affected_off": 462,
+        "mean_affected_on": 468.67,
+        "mean_burned_off": 437,
+        "mean_burned_on": 444.33,
+        "mean_active_off": 25,
+        "mean_active_on": 24.33,
+        "mean_spot_ignitions": 8,
+        "mean_cross_water_spots": 0,
+        "mean_potential_events": 288.67
+      }
+    },
+    "HIGH_WIND_SPREAD": {
+      "per_seed": [
+        {
+          "off": {
+            "seed": 20261219,
+            "enable_spotting": false,
+            "runtime_ms": 830.9,
+            "total_affected_cells": 751,
+            "burned_cells": 722,
+            "burning_cells": 29,
+            "potential_firebrand_events": 0,
+            "successful_landings": 0,
+            "successful_spot_ignitions": 0,
+            "failed_ignition_attempts": 0,
+            "spot_fires_across_water": 0,
+            "spot_fires_across_non_burnable": 0,
+            "fuel_mass_within_tolerance": true
+          },
+          "on": {
+            "seed": 20261219,
+            "enable_spotting": true,
+            "runtime_ms": 1249.02,
+            "total_affected_cells": 758,
+            "burned_cells": 725,
+            "burning_cells": 33,
+            "potential_firebrand_events": 534,
+            "successful_landings": 323,
+            "successful_spot_ignitions": 16,
+            "failed_ignition_attempts": 518,
+            "spot_fires_across_water": 0,
+            "spot_fires_across_non_burnable": 0,
+            "fuel_mass_within_tolerance": true
+          }
+        },
+        {
+          "off": {
+            "seed": 101,
+            "enable_spotting": false,
+            "runtime_ms": 860.73,
+            "total_affected_cells": 751,
+            "burned_cells": 722,
+            "burning_cells": 29,
+            "potential_firebrand_events": 0,
+            "successful_landings": 0,
+            "successful_spot_ignitions": 0,
+            "failed_ignition_attempts": 0,
+            "spot_fires_across_water": 0,
+            "spot_fires_across_non_burnable": 0,
+            "fuel_mass_within_tolerance": true
+          },
+          "on": {
+            "seed": 101,
+            "enable_spotting": true,
+            "runtime_ms": 1402.86,
+            "total_affected_cells": 754,
+            "burned_cells": 725,
+            "burning_cells": 29,
+            "potential_firebrand_events": 529,
+            "successful_landings": 312,
+            "successful_spot_ignitions": 13,
+            "failed_ignition_attempts": 516,
+            "spot_fires_across_water": 0,
+            "spot_fires_across_non_burnable": 0,
+            "fuel_mass_within_tolerance": true
+          }
+        },
+        {
+          "off": {
+            "seed": 202,
+            "enable_spotting": false,
+            "runtime_ms": 786.77,
+            "total_affected_cells": 751,
+            "burned_cells": 722,
+            "burning_cells": 29,
+            "potential_firebrand_events": 0,
+            "successful_landings": 0,
+            "successful_spot_ignitions": 0,
+            "failed_ignition_attempts": 0,
+            "spot_fires_across_water": 0,
+            "spot_fires_across_non_burnable": 0,
+            "fuel_mass_within_tolerance": true
+          },
+          "on": {
+            "seed": 202,
+            "enable_spotting": true,
+            "runtime_ms": 1220.17,
+            "total_affected_cells": 748,
+            "burned_cells": 719,
+            "burning_cells": 29,
+            "potential_firebrand_events": 489,
+            "successful_landings": 296,
+            "successful_spot_ignitions": 12,
+            "failed_ignition_attempts": 477,
+            "spot_fires_across_water": 0,
+            "spot_fires_across_non_burnable": 0,
+            "fuel_mass_within_tolerance": true
+          }
+        }
+      ],
+      "summary": {
+        "mean_affected_off": 751,
+        "mean_affected_on": 753.33,
+        "mean_burned_off": 722,
+        "mean_burned_on": 723,
+        "mean_active_off": 29,
+        "mean_active_on": 30.33,
+        "mean_spot_ignitions": 13.67,
+        "mean_cross_water_spots": 0,
+        "mean_potential_events": 517.33
+      }
+    },
+    "TERRAIN_BOUNDARIES": {
+      "per_seed": [
+        {
+          "off": {
+            "seed": 20261219,
+            "enable_spotting": false,
+            "runtime_ms": 611.49,
+            "total_affected_cells": 431,
+            "burned_cells": 405,
+            "burning_cells": 26,
+            "potential_firebrand_events": 0,
+            "successful_landings": 0,
+            "successful_spot_ignitions": 0,
+            "failed_ignition_attempts": 0,
+            "spot_fires_across_water": 0,
+            "spot_fires_across_non_burnable": 0,
+            "fuel_mass_within_tolerance": true
+          },
+          "on": {
+            "seed": 20261219,
+            "enable_spotting": true,
+            "runtime_ms": 1220.38,
+            "total_affected_cells": 656,
+            "burned_cells": 581,
+            "burning_cells": 75,
+            "potential_firebrand_events": 2268,
+            "successful_landings": 1602,
+            "successful_spot_ignitions": 66,
+            "failed_ignition_attempts": 2202,
+            "spot_fires_across_water": 2,
+            "spot_fires_across_non_burnable": 8,
+            "fuel_mass_within_tolerance": true
+          }
+        },
+        {
+          "off": {
+            "seed": 101,
+            "enable_spotting": false,
+            "runtime_ms": 644.71,
+            "total_affected_cells": 431,
+            "burned_cells": 405,
+            "burning_cells": 26,
+            "potential_firebrand_events": 0,
+            "successful_landings": 0,
+            "successful_spot_ignitions": 0,
+            "failed_ignition_attempts": 0,
+            "spot_fires_across_water": 0,
+            "spot_fires_across_non_burnable": 0,
+            "fuel_mass_within_tolerance": true
+          },
+          "on": {
+            "seed": 101,
+            "enable_spotting": true,
+            "runtime_ms": 1295.97,
+            "total_affected_cells": 733,
+            "burned_cells": 653,
+            "burning_cells": 80,
+            "potential_firebrand_events": 2615,
+            "successful_landings": 1838,
+            "successful_spot_ignitions": 94,
+            "failed_ignition_attempts": 2521,
+            "spot_fires_across_water": 3,
+            "spot_fires_across_non_burnable": 0,
+            "fuel_mass_within_tolerance": true
+          }
+        },
+        {
+          "off": {
+            "seed": 202,
+            "enable_spotting": false,
+            "runtime_ms": 641.7,
+            "total_affected_cells": 431,
+            "burned_cells": 405,
+            "burning_cells": 26,
+            "potential_firebrand_events": 0,
+            "successful_landings": 0,
+            "successful_spot_ignitions": 0,
+            "failed_ignition_attempts": 0,
+            "spot_fires_across_water": 0,
+            "spot_fires_across_non_burnable": 0,
+            "fuel_mass_within_tolerance": true
+          },
+          "on": {
+            "seed": 202,
+            "enable_spotting": true,
+            "runtime_ms": 997.53,
+            "total_affected_cells": 360,
+            "burned_cells": 356,
+            "burning_cells": 4,
+            "potential_firebrand_events": 1072,
+            "successful_landings": 747,
+            "successful_spot_ignitions": 33,
+            "failed_ignition_attempts": 1039,
+            "spot_fires_across_water": 1,
+            "spot_fires_across_non_burnable": 4,
+            "fuel_mass_within_tolerance": true
+          }
+        }
+      ],
+      "summary": {
+        "mean_affected_off": 431,
+        "mean_affected_on": 583,
+        "mean_burned_off": 405,
+        "mean_burned_on": 530,
+        "mean_active_off": 26,
+        "mean_active_on": 53,
+        "mean_spot_ignitions": 64.33,
+        "mean_cross_water_spots": 2,
+        "mean_potential_events": 1985
+      }
+    },
+    "RESOURCE_CONTAINMENT": {
+      "per_seed": [
+        {
+          "off": {
+            "seed": 20261219,
+            "enable_spotting": false,
+            "runtime_ms": 794.0,
+            "total_affected_cells": 558,
+            "burned_cells": 550,
+            "burning_cells": 8,
+            "potential_firebrand_events": 0,
+            "successful_landings": 0,
+            "successful_spot_ignitions": 0,
+            "failed_ignition_attempts": 0,
+            "spot_fires_across_water": 0,
+            "spot_fires_across_non_burnable": 0,
+            "fuel_mass_within_tolerance": true
+          },
+          "on": {
+            "seed": 20261219,
+            "enable_spotting": true,
+            "runtime_ms": 1063.77,
+            "total_affected_cells": 561,
+            "burned_cells": 552,
+            "burning_cells": 9,
+            "potential_firebrand_events": 356,
+            "successful_landings": 202,
+            "successful_spot_ignitions": 7,
+            "failed_ignition_attempts": 349,
+            "spot_fires_across_water": 0,
+            "spot_fires_across_non_burnable": 0,
+            "fuel_mass_within_tolerance": true
+          }
+        },
+        {
+          "off": {
+            "seed": 101,
+            "enable_spotting": false,
+            "runtime_ms": 802.23,
+            "total_affected_cells": 558,
+            "burned_cells": 550,
+            "burning_cells": 8,
+            "potential_firebrand_events": 0,
+            "successful_landings": 0,
+            "successful_spot_ignitions": 0,
+            "failed_ignition_attempts": 0,
+            "spot_fires_across_water": 0,
+            "spot_fires_across_non_burnable": 0,
+            "fuel_mass_within_tolerance": true
+          },
+          "on": {
+            "seed": 101,
+            "enable_spotting": true,
+            "runtime_ms": 1088.85,
+            "total_affected_cells": 559,
+            "burned_cells": 551,
+            "burning_cells": 8,
+            "potential_firebrand_events": 354,
+            "successful_landings": 214,
+            "successful_spot_ignitions": 7,
+            "failed_ignition_attempts": 347,
+            "spot_fires_across_water": 0,
+            "spot_fires_across_non_burnable": 0,
+            "fuel_mass_within_tolerance": true
+          }
+        },
+        {
+          "off": {
+            "seed": 202,
+            "enable_spotting": false,
+            "runtime_ms": 786.04,
+            "total_affected_cells": 558,
+            "burned_cells": 550,
+            "burning_cells": 8,
+            "potential_firebrand_events": 0,
+            "successful_landings": 0,
+            "successful_spot_ignitions": 0,
+            "failed_ignition_attempts": 0,
+            "spot_fires_across_water": 0,
+            "spot_fires_across_non_burnable": 0,
+            "fuel_mass_within_tolerance": true
+          },
+          "on": {
+            "seed": 202,
+            "enable_spotting": true,
+            "runtime_ms": 1055.02,
+            "total_affected_cells": 559,
+            "burned_cells": 548,
+            "burning_cells": 11,
+            "potential_firebrand_events": 392,
+            "successful_landings": 241,
+            "successful_spot_ignitions": 10,
+            "failed_ignition_attempts": 382,
+            "spot_fires_across_water": 0,
+            "spot_fires_across_non_burnable": 0,
+            "fuel_mass_within_tolerance": true
+          }
+        }
+      ],
+      "summary": {
+        "mean_affected_off": 558,
+        "mean_affected_on": 559.67,
+        "mean_burned_off": 550,
+        "mean_burned_on": 550.33,
+        "mean_active_off": 8,
+        "mean_active_on": 9.33,
+        "mean_spot_ignitions": 8,
+        "mean_cross_water_spots": 0,
+        "mean_potential_events": 367.33
+      }
+    }
+  },
+  "mixed_fuel_river_runs": [
+    {
+      "seed": 20261219,
+      "enable_spotting": false,
+      "affected": 81,
+      "spot_ignitions": 0,
+      "cross_water": 0
+    },
+    {
+      "seed": 20261219,
+      "enable_spotting": true,
+      "affected": 585,
+      "spot_ignitions": 54,
+      "cross_water": 32
+    },
+    {
+      "seed": 101,
+      "enable_spotting": false,
+      "affected": 81,
+      "spot_ignitions": 0,
+      "cross_water": 0
+    },
+    {
+      "seed": 101,
+      "enable_spotting": true,
+      "affected": 585,
+      "spot_ignitions": 64,
+      "cross_water": 34
+    },
+    {
+      "seed": 202,
+      "enable_spotting": false,
+      "affected": 81,
+      "spot_ignitions": 0,
+      "cross_water": 0
+    },
+    {
+      "seed": 202,
+      "enable_spotting": true,
+      "affected": 585,
+      "spot_ignitions": 78,
+      "cross_water": 48
+    }
+  ],
+  "target_category_ignition_rates": {
+    "10": {
+      "label": "Tree cover",
+      "landings_in_bounds": 9176,
+      "spot_ignitions": 85,
+      "realized_ignition_rate": 0.0093,
+      "mean_modeled_p_ig": 0.008
+    },
+    "20": {
+      "label": "Shrubland",
+      "landings_in_bounds": 5447,
+      "spot_ignitions": 50,
+      "realized_ignition_rate": 0.0092,
+      "mean_modeled_p_ig": 0.0098
+    },
+    "30": {
+      "label": "Grassland",
+      "landings_in_bounds": 2510,
+      "spot_ignitions": 37,
+      "realized_ignition_rate": 0.0147,
+      "mean_modeled_p_ig": 0.0177
+    },
+    "40": {
+      "label": "Cropland",
+      "landings_in_bounds": 1171,
+      "spot_ignitions": 24,
+      "realized_ignition_rate": 0.0205,
+      "mean_modeled_p_ig": 0.0188
+    },
+    "50": {
+      "label": "Built-up",
+      "landings_in_bounds": 125,
+      "spot_ignitions": 0,
+      "realized_ignition_rate": 0.0,
+      "mean_modeled_p_ig": 0.0
+    },
+    "80": {
+      "label": "Permanent water",
+      "landings_in_bounds": 1703,
+      "spot_ignitions": 0,
+      "realized_ignition_rate": 0.0,
+      "mean_modeled_p_ig": 0.0
+    }
+  },
+  "sensitivity_high_wind_spread": {
+    "base_brands_per_cell_per_step": [
+      {
+        "level": "low",
+        "value": 0.4,
+        "mean_affected": 751,
+        "mean_spot_ignitions": 2,
+        "mean_cross_water": 0,
+        "mean_potential_events": 122.33
+      },
+      {
+        "level": "nominal",
+        "value": 1.6,
+        "mean_affected": 753.33,
+        "mean_spot_ignitions": 13.67,
+        "mean_cross_water": 0,
+        "mean_potential_events": 517.33
+      },
+      {
+        "level": "high",
+        "value": 3.2,
+        "mean_affected": 760,
+        "mean_spot_ignitions": 29.67,
+        "mean_cross_water": 0,
+        "mean_potential_events": 1037.33
+      }
+    ],
+    "distance_scale_m": [
+      {
+        "level": "low",
+        "value": 140.0,
+        "mean_affected": 752,
+        "mean_spot_ignitions": 1.33,
+        "mean_cross_water": 0,
+        "mean_potential_events": 163.33
+      },
+      {
+        "level": "nominal",
+        "value": 280.0,
+        "mean_affected": 753.33,
+        "mean_spot_ignitions": 13.67,
+        "mean_cross_water": 0,
+        "mean_potential_events": 517.33
+      },
+      {
+        "level": "high",
+        "value": 560.0,
+        "mean_affected": 756,
+        "mean_spot_ignitions": 15,
+        "mean_cross_water": 0,
+        "mean_potential_events": 534
+      }
+    ],
+    "water_crossing_cooling_rate_per_km": [
+      {
+        "level": "low",
+        "value": 0.15,
+        "mean_affected": 753.33,
+        "mean_spot_ignitions": 13.67,
+        "mean_cross_water": 0,
+        "mean_potential_events": 517.33
+      },
+      {
+        "level": "nominal",
+        "value": 0.55,
+        "mean_affected": 753.33,
+        "mean_spot_ignitions": 13.67,
+        "mean_cross_water": 0,
+        "mean_potential_events": 517.33
+      },
+      {
+        "level": "high",
+        "value": 1.25,
+        "mean_affected": 753.33,
+        "mean_spot_ignitions": 13.67,
+        "mean_cross_water": 0,
+        "mean_potential_events": 517.33
+      }
+    ],
+    "base_ignition_probability": [
+      {
+        "level": "low",
+        "value": 0.3,
+        "mean_affected": 752.67,
+        "mean_spot_ignitions": 5.33,
+        "mean_cross_water": 0,
+        "mean_potential_events": 514.33
+      },
+      {
+        "level": "nominal",
+        "value": 0.65,
+        "mean_affected": 753.33,
+        "mean_spot_ignitions": 13.67,
+        "mean_cross_water": 0,
+        "mean_potential_events": 517.33
+      },
+      {
+        "level": "high",
+        "value": 0.9,
+        "mean_affected": 753,
+        "mean_spot_ignitions": 17.33,
+        "mean_cross_water": 0,
+        "mean_potential_events": 521
+      }
+    ],
+    "spotting_moisture_extinction_pct": [
+      {
+        "level": "low",
+        "value": 22.0,
+        "mean_affected": 751.33,
+        "mean_spot_ignitions": 3.33,
+        "mean_cross_water": 0,
+        "mean_potential_events": 375.33
+      },
+      {
+        "level": "nominal",
+        "value": 32.0,
+        "mean_affected": 753.33,
+        "mean_spot_ignitions": 13.67,
+        "mean_cross_water": 0,
+        "mean_potential_events": 517.33
+      },
+      {
+        "level": "high",
+        "value": 40.0,
+        "mean_affected": 754.33,
+        "mean_spot_ignitions": 20,
+        "mean_cross_water": 0,
+        "mean_potential_events": 572.67
+      }
+    ],
+    "water_crossing_cooling_rate_per_km_on_terrain_boundaries": [
+      {
+        "level": "low",
+        "value": 0.15,
+        "mean_affected": 583,
+        "mean_spot_ignitions": 64.33,
+        "mean_cross_water": 2
+      },
+      {
+        "level": "nominal",
+        "value": 0.55,
+        "mean_affected": 583,
+        "mean_spot_ignitions": 64.33,
+        "mean_cross_water": 2
+      },
+      {
+        "level": "high",
+        "value": 1.25,
+        "mean_affected": 582,
+        "mean_spot_ignitions": 63.67,
+        "mean_cross_water": 1.67
+      }
+    ]
+  },
+  "runtime_and_memory_profile_high_wind": {
+    "spotting_disabled": {
+      "samples": 5,
+      "median_ms": 882.94,
+      "min_ms": 803.93,
+      "max_ms": 916.94,
+      "peak_traced_kib": 2001.1
+    },
+    "spotting_enabled": {
+      "samples": 5,
+      "median_ms": 1345.87,
+      "min_ms": 1271.98,
+      "max_ms": 1455.81,
+      "peak_traced_kib": 2738.67
+    },
+    "overhead_pct": 52.43
+  }
+}

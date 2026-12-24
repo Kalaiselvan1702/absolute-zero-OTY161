@@ -1,10 +1,16 @@
+import { useState } from 'react';
 import {
+  Activity,
   AlertTriangle,
   ArrowRightLeft,
+  ChevronDown,
   ChevronRight,
+  ChevronUp,
   Flame,
+  RefreshCw,
   ShieldCheck,
   Truck,
+  Wind,
 } from 'lucide-react';
 import { useCommand } from '../state/CommandContext';
 import {
@@ -16,6 +22,18 @@ import {
 import { DigitalTwinMap } from '../components/map/DigitalTwinMap';
 import { WindCompass } from '../components/map/WindCompass';
 import { ProvenanceBadge, UnitStatusPill } from '../components/shared/Badges';
+import {
+  FleetInventoryLedgerPanel,
+  HcmapcAgentRosterPanel,
+  OperationalCostsAndPackagePanel,
+  PolicySwitcherBar,
+  ShortfallAlertBanner,
+} from '../components/shared/HcmapcOperationalPanels';
+import {
+  TERMINAL_STATUS_META,
+  TerminalStatusBadge,
+  VerifiedExtinctionBadge,
+} from '../components/shared/TerminalStatusBadge';
 
 export function CommandOverviewView() {
   const {
@@ -33,7 +51,39 @@ export function CommandOverviewView() {
     selectRun,
     sessionId,
     engineSimulationId,
+    sessionStatus,
+    sessionMeta,
+    sessionBusy,
+    scenarioLoading,
+    policyMode,
+    selectPolicyMode,
+    useSyntheticReserves,
+    setUseSyntheticReserves,
+    verifiedExtinctionStatus,
+    syntheticReservesStatus,
+    hcmapcState,
+    setWeatherModalOpen,
+    extinctionDecision,
+    logisticsSnapshot,
+    diagnosticsLoading,
+    fetchDiagnostics,
   } = useCommand();
+  const [diagOpen, setDiagOpen] = useState(false);
+
+  const effectiveTerminalStatus =
+    hcmapcState?.terminal_status ??
+    extinctionDecision?.terminal_status ??
+    sessionMeta.terminalStatus ??
+    'ACTIVE';
+  const effectiveVerifiedStatus =
+    hcmapcState?.verified_extinction_status ?? verifiedExtinctionStatus ?? null;
+  const effectiveTerminalDetail =
+    extinctionDecision?.terminal_reason_detail ?? sessionMeta.terminalReasonDetail;
+  const terminalMeta = TERMINAL_STATUS_META[effectiveTerminalStatus];
+  const isRealTerrain =
+    dataMode === 'MODE_C_REAL_DEMO_SIM' ||
+    scenario?.dataset_id === 'real_ooty_public_v1';
+  const isHcmapc = policyMode === 'hcmapc' || policyMode === 'cooperative_predictive';
 
   const units = currentFrame?.units ?? [];
   const cellAreaHa = terrain?.grid.cell_area_ha ?? 1;
@@ -133,6 +183,20 @@ export function CommandOverviewView() {
       detail: `Ended at step ${activeRun.steps_executed} (${formatCompletionReason(activeRun.completion_reason)}).`,
     });
   }
+  if (
+    sessionStatus === 'PAUSED_WEATHER_UNAVAILABLE' ||
+    activeRun?.completion_reason === 'WEATHER_INPUT_EXHAUSTED' ||
+    sessionMeta.terminalStatus === 'WEATHER_INPUT_EXHAUSTED'
+  ) {
+    activeAlerts.push({
+      level: 'warn',
+      tag: 'Weather Paused',
+      title: 'Weather inputs exhausted — paused cleanly',
+      detail:
+        sessionMeta.terminalReasonDetail ??
+        'Future observed/forecast weather inputs unavailable; simulation halted without silent extrapolation.',
+    });
+  }
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
@@ -146,13 +210,41 @@ export function CommandOverviewView() {
 
       {/* Compact Operational Side Rail */}
       <aside
-        aria-label="Live operational summary and fleet status"
+        aria-label="Simulation summary and fleet status"
         className="flex w-full shrink-0 flex-col gap-3 border-t border-border-subtle bg-surface p-3 lg:w-[308px] lg:overflow-y-auto lg:border-l lg:border-t-0 xl:w-[328px]"
       >
         {/* Wind compass docked in rail below xl so it never overlaps the map canvas */}
         <div className="xl:hidden">
           <WindCompass />
         </div>
+
+        {/* Policy Switcher (Rolling Horizon / Adaptive / HC-MAPC) */}
+        {dataMode !== 'MODE_B_REAL_CONTEXT' && (
+          <section className="rounded-xl border border-border-subtle bg-card p-2.5">
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <span className="text-[11px] font-semibold text-text-secondary">
+                Dispatch Policy
+              </span>
+              {isHcmapc && (
+                <span className="rounded bg-accent-soft px-1.5 py-0.5 font-mono text-[10px] font-semibold text-accent-bright">
+                  Cooperative Predictive
+                </span>
+              )}
+            </div>
+            <PolicySwitcherBar
+              policyMode={policyMode}
+              onSelectPolicy={(m) => void selectPolicyMode(m)}
+              useSyntheticReserves={useSyntheticReserves}
+              onToggleSyntheticReserves={(v) => void setUseSyntheticReserves(v)}
+              syntheticReservesStatus={
+                hcmapcState?.synthetic_reserves_status ?? syntheticReservesStatus
+              }
+              isRealTerrain={isRealTerrain}
+              disabled={sessionBusy || scenarioLoading}
+              compact
+            />
+          </section>
+        )}
 
         {/* Real Terrain Context Summary OR Compact Fire Telemetry */}
         {dataMode === 'MODE_B_REAL_CONTEXT' && terrain?.dataset_identity ? (
@@ -193,6 +285,16 @@ export function CommandOverviewView() {
                 </dd>
               </div>
             </dl>
+            <div className="mt-2.5 flex items-center justify-between gap-2 rounded-lg border border-border-subtle bg-surface px-2.5 py-1.5 text-[11px]">
+              <span className="text-text-muted">Protected-region exposure</span>
+              <span
+                className="font-mono text-text-muted"
+                title="Protected-region vulnerability exposure is unavailable; see Scientific scope and limitations"
+                aria-label="Unavailable (not 0)"
+              >
+                —
+              </span>
+            </div>
             <button
               type="button"
               onClick={() => void selectDataMode('MODE_C_REAL_DEMO_SIM')}
@@ -204,20 +306,49 @@ export function CommandOverviewView() {
           </section>
         ) : (
           <section className="rounded-xl border border-border-subtle bg-card p-3">
-            <div className="mb-2 flex items-center justify-between gap-2">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-1.5">
               <h2 className="text-[12px] font-semibold tracking-tight text-text-primary">
                 Fire Status
                 <span className="ml-1.5 font-mono text-[11px] font-normal text-text-muted tabular-nums">
                   Step {currentStep}
                 </span>
               </h2>
-              <span
-                className={`rounded-md border px-1.5 py-0.5 text-[10px] font-medium ${prov.badgeClasses}`}
-                title={`${prov.headline} — ${prov.secondary}. ${prov.explanation}`}
-              >
-                {prov.compactMobile}
-              </span>
+              <div className="flex flex-wrap items-center gap-1">
+                {effectiveVerifiedStatus ? (
+                  <VerifiedExtinctionBadge
+                    status={effectiveVerifiedStatus}
+                    detail={effectiveTerminalDetail}
+                    compact
+                  />
+                ) : (
+                  <TerminalStatusBadge
+                    status={effectiveTerminalStatus}
+                    detail={effectiveTerminalDetail}
+                    compact
+                  />
+                )}
+                <span
+                  className={`rounded-md border px-1.5 py-0.5 text-[10px] font-medium ${prov.badgeClasses}`}
+                  title={`${prov.headline} — ${prov.secondary}. ${prov.explanation}`}
+                >
+                  {prov.compactMobile}
+                </span>
+              </div>
             </div>
+
+            {isHcmapc && hcmapcState && !hcmapcState.incident_detected && (
+              <div className="mb-2 rounded-lg border border-[#7C5A21] bg-[#241B0E] px-2.5 py-1.5 text-[11px] leading-snug text-[#F5C975]">
+                <strong>Pre-detection causal hold:</strong> Fire unrevealed until detection at Step{' '}
+                {hcmapcState.earliest_detection_step ?? '—'}.
+              </div>
+            )}
+
+            {effectiveTerminalStatus === 'CONTAINED' && (
+              <div className="mb-2 rounded-lg border border-[#39728C] bg-[#11202A] px-2.5 py-1.5 text-[11px] leading-snug text-[#B9E2F5]">
+                <strong>Contained ≠ Extinguished:</strong> Zero reachable unburned fuel outside perimeter,
+                but interior fire or persisting fronts remain active.
+              </div>
+            )}
 
             <div className="grid grid-cols-2 gap-2 tabular-nums">
               <div className="rounded-lg border border-[#7C3B1C] bg-[#231610] px-2.5 py-2">
@@ -261,6 +392,17 @@ export function CommandOverviewView() {
                   {formatHa(currentFrame?.affected_area_ha ?? 0, 0)}
                 </div>
               </div>
+            </div>
+
+            <div className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-border-subtle bg-surface px-2.5 py-1.5 text-[11px]">
+              <span className="text-text-muted">Protected-region exposure</span>
+              <span
+                className="font-mono text-text-muted"
+                title="Protected-region vulnerability exposure is unavailable; see Scientific scope and limitations"
+                aria-label="Unavailable (not 0)"
+              >
+                —
+              </span>
             </div>
 
             {scenario?.demonstration_objective && (
@@ -398,14 +540,44 @@ export function CommandOverviewView() {
                     <span className="text-[10px] opacity-80">{a.tag}</span>
                   </div>
                   <div className="mt-0.5 text-[11px] text-text-secondary">{a.detail}</div>
+                  {a.tag === 'Weather Paused' && sessionId && (
+                    <button
+                      type="button"
+                      onClick={() => setWeatherModalOpen(true)}
+                      className="mt-2 inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[#B87728] bg-[#38250F] px-2.5 py-1 font-mono text-[11px] font-semibold text-[#FAD18A] hover:bg-[#473013]"
+                    >
+                      <Wind className="h-3 w-3" aria-hidden="true" />
+                      <span>Update Weather &amp; Resume</span>
+                    </button>
+                  )}
                 </div>
               ))}
             </div>
           </section>
         )}
 
-        {/* Compact Fleet Status */}
-        <section className="rounded-xl border border-border-subtle bg-card p-3">
+        {/* Honest Resource Shortfall / Infeasibility Alert */}
+        {isHcmapc && hcmapcState?.resource_shortfall.has_shortfall && (
+          <ShortfallAlertBanner shortfall={hcmapcState.resource_shortfall} />
+        )}
+
+        {/* Compact Fleet Status / HC-MAPC 10-Bucket Ledger + Per-Agent Roster */}
+        {isHcmapc && hcmapcState ? (
+          <>
+            <FleetInventoryLedgerPanel ledger={hcmapcState.fleet_inventory_ledger} compact />
+            <HcmapcAgentRosterPanel
+              units={hcmapcState.active_units}
+              onSelectCell={(c) => setSelectedCell(c)}
+              compact
+            />
+            <OperationalCostsAndPackagePanel
+              costs={hcmapcState.operational_costs}
+              minFleet={hcmapcState.minimum_feasible_fleet}
+              compact
+            />
+          </>
+        ) : (
+          <section className="rounded-xl border border-border-subtle bg-card p-3">
           <div className="mb-2 flex items-center justify-between gap-2">
             <h2 className="flex items-center gap-1.5 text-[12px] font-semibold text-text-primary">
               <Truck className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
@@ -443,6 +615,21 @@ export function CommandOverviewView() {
                         {spec?.partition && (
                           <span className="text-[10.5px] text-text-dim">
                             {spec.partition}
+                          </span>
+                        )}
+                        <span className="rounded border border-border-subtle bg-elevated px-1 py-0.2 text-[9.5px] text-text-dim">
+                          {u.is_abstract_legacy === false && u.resource_category
+                            ? u.resource_category.replace(/_/g, ' ')
+                            : 'Abstract'}
+                        </span>
+                        {u.personnel_headcount != null && (
+                          <span className="text-[10px] text-text-dim">
+                            {u.personnel_headcount}p
+                          </span>
+                        )}
+                        {u.water_tank_capacity_litres != null && (
+                          <span className="text-[10px] text-text-dim">
+                            {Math.round(u.remaining_water_litres ?? u.water_tank_capacity_litres)}L
                           </span>
                         )}
                       </div>
@@ -487,9 +674,95 @@ export function CommandOverviewView() {
             </div>
           )}
         </section>
+        )}
+
+        {/* On-Demand 8-State Extinction & Logistics Diagnostics */}
+        {sessionId && simulationOverlaysEnabled && (
+          <section className="rounded-xl border border-border-subtle bg-card">
+            <button
+              type="button"
+              onClick={() => {
+                const next = !diagOpen;
+                setDiagOpen(next);
+                if (next && !extinctionDecision && !diagnosticsLoading) {
+                  void fetchDiagnostics();
+                }
+              }}
+              aria-expanded={diagOpen}
+              className="flex w-full cursor-pointer items-center justify-between gap-2 px-3 py-2.5 text-left text-[12px] font-semibold text-text-primary hover:bg-elevated/40"
+            >
+              <span className="flex items-center gap-1.5">
+                <Activity className="h-3.5 w-3.5 text-accent-bright" aria-hidden="true" />
+                <span>8-State &amp; Logistics</span>
+              </span>
+              {diagOpen ? (
+                <ChevronUp className="h-4 w-4 text-text-muted" aria-hidden="true" />
+              ) : (
+                <ChevronDown className="h-4 w-4 text-text-muted" aria-hidden="true" />
+              )}
+            </button>
+            {diagOpen && (
+              <div className="space-y-2 border-t border-border-subtle p-3 text-[11.5px]">
+                <div className="flex items-center justify-between gap-2">
+                  <TerminalStatusBadge
+                    status={effectiveTerminalStatus}
+                    detail={effectiveTerminalDetail}
+                  />
+                  <button
+                    type="button"
+                    disabled={diagnosticsLoading}
+                    onClick={() => void fetchDiagnostics()}
+                    className="inline-flex cursor-pointer items-center gap-1 rounded border border-border-strong bg-surface px-2 py-0.5 font-mono text-[10.5px] text-text-secondary hover:text-text-primary disabled:opacity-50"
+                  >
+                    <RefreshCw
+                      className={`h-3 w-3 ${diagnosticsLoading ? 'animate-spin' : ''}`}
+                      aria-hidden="true"
+                    />
+                    <span>Refresh</span>
+                  </button>
+                </div>
+                <p className="leading-snug text-text-muted">
+                  {effectiveTerminalDetail || terminalMeta.description}
+                </p>
+                {extinctionDecision && (
+                  <div className="rounded-lg border border-border-subtle bg-surface px-2.5 py-2 font-mono text-[10.5px] text-text-secondary">
+                    <div>
+                      Extinction feasible:{' '}
+                      <strong className="text-text-primary">
+                        {extinctionDecision.extinction_feasible ? 'YES' : 'NO'}
+                      </strong>
+                    </div>
+                    <div className="mt-0.5 text-text-muted">
+                      Trigger: {extinctionDecision.replan_trigger.summary}
+                    </div>
+                  </div>
+                )}
+                {logisticsSnapshot && (
+                  <div className="rounded-lg border border-border-subtle bg-surface px-2.5 py-2 font-mono text-[10.5px] text-text-secondary tabular-nums">
+                    <div>
+                      Depots: {logisticsSnapshot.depots.length} · Water pts:{' '}
+                      {logisticsSnapshot.water_access_points.length} · Resources:{' '}
+                      {logisticsSnapshot.resources.length}
+                    </div>
+                  </div>
+                )}
+                <div className="flex items-center justify-between gap-2 rounded-lg border border-border-subtle bg-surface px-2.5 py-1.5 text-[11px]">
+                  <span className="text-text-muted">Protected-region exposure</span>
+                  <span
+                    className="font-mono text-text-muted"
+                    title="Protected-region vulnerability exposure is unavailable; see Scientific scope and limitations"
+                    aria-label="Unavailable (not 0)"
+                  >
+                    —
+                  </span>
+                </div>
+              </div>
+            )}
+          </section>
+        )}
 
         {/* Quick Jump to Containment Plan */}
-        {scenario?.optimization && (
+        {(scenario?.optimization || (isHcmapc && hcmapcState)) && (
           <button
             type="button"
             onClick={() => setActiveView('containment')}
@@ -500,7 +773,9 @@ export function CommandOverviewView() {
                 View Containment Plan
               </div>
               <div className="text-[11.5px] text-text-muted">
-                {scenario.optimization.ranked_candidates.length} ranked dispatch options
+                {scenario?.optimization
+                  ? `${scenario.optimization.ranked_candidates.length} ranked dispatch options`
+                  : 'HC-MAPC fleet ledger, predictions & costs'}
               </div>
             </div>
             <ChevronRight className="h-4 w-4 shrink-0 text-accent-bright" aria-hidden="true" />

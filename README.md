@@ -164,6 +164,12 @@ A real DEM and real land-cover layer do not automatically provide real fuel load
 - Synthetic values are suitable for code-path testing, controlled scenarios and sensitivity analysis only.
 - No physical spread model can be claimed as calibrated until its input assumptions and parameters are supported by relevant data and validation.
 
+### Scientific Disclosures
+
+- **Physics Calibration:** FIRELINE uses physics-informed wildfire simulation models, but the model parameters have not yet been sufficiently calibrated against real-world wildfire observations. Simulation outputs should therefore be interpreted as experimental estimates, not validated real-world predictions.
+- **Protected-Region Vulnerability Exposure:** Protected-region vulnerability exposure is currently unavailable. FIRELINE does not yet provide a validated quantitative assessment of exposure or risk to protected regions.
+- **Further Architecture & Phase 9 Validation:** See [docs/ARCHITECTURE_INDEX.md](docs/ARCHITECTURE_INDEX.md) and [docs/PHASE9_FINAL_INTEGRATED_VALIDATION.md](docs/PHASE9_FINAL_INTEGRATED_VALIDATION.md).
+
 ## Attribution sources
 
 - Copernicus DEM: https://registry.opendata.aws/copernicus-dem/

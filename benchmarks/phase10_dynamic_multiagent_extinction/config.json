@@ -1,0 +1,151 @@
+{
+  "suite_name": "phase10_dynamic_multiagent_extinction",
+  "version": "1.0.0",
+  "calibration_status": "UNCALIBRATED",
+  "provenance_note": "All scenarios using synthetic staging depots, water sources, reserves, or literature apparatus presets are SYNTHETIC / UNCALIBRATED. Real Ooty masks (real_ooty_public_v1) use MEASURED Copernicus DEM + ESA WorldCover 2021 masks paired with EXPLICIT_ESTIMATED_REAL_PROFILE dry-season fuel/weather and zero fabricated depots.",
+  "compute_budget": {
+    "target_wall_time_s_min": 60,
+    "target_wall_time_s_max": 180,
+    "dev_seeds_heavy": [20261219],
+    "held_out_seeds_heavy": [2001],
+    "dev_seeds_single_dev": [20261219],
+    "held_out_seeds_single": [2001],
+    "dev_seeds_medium": [20261219],
+    "held_out_seeds_medium": [2001],
+    "dev_seeds_stochastic_crn": [1001, 1002, 1003, 1004],
+    "held_out_seeds_stochastic_crn": [2001, 2002, 2003, 2004, 2005, 2006],
+    "bootstrap_seed": 20261224,
+    "bootstrap_resamples": 2000
+  },
+  "policy_arms": [
+    "A_NoIntervention",
+    "B_NearestFeasible_Static",
+    "C_Fixed_RH",
+    "D_WindTriggered_RH",
+    "E_Phase7_Adaptive",
+    "F_Phase10_HCMAPC"
+  ],
+  "scenarios": [
+    {
+      "scenario_id": "WOODLAND_BASELINE_H72_GATE_A",
+      "horizon_steps": 72,
+      "checkpoint_step": 12,
+      "seed_tier": "heavy",
+      "synthetic_reserves_tag": "SYNTHETIC / UNCALIBRATED",
+      "description": "Gate A Woodland Baseline H=72 with build_synthetic_reserve_catalogue (3 initial + 9 finite reserves)"
+    },
+    {
+      "scenario_id": "WOODLAND_BASELINE_EXTENDED_H108",
+      "horizon_steps": 108,
+      "checkpoint_step": 12,
+      "seed_tier": "single_dev",
+      "synthetic_reserves_tag": "SYNTHETIC / UNCALIBRATED",
+      "description": "Extended operational horizon H=108 (18h, beyond H=72) with CONTINUE_SYNTHETIC weather continuation (step-96 shift) and synthetic reserve catalogue"
+    },
+    {
+      "scenario_id": "HIGH_WIND_SPREAD_H72",
+      "horizon_steps": 72,
+      "checkpoint_step": 12,
+      "seed_tier": "single_dev",
+      "synthetic_reserves_tag": "SYNTHETIC_LEGACY_FLEET / UNCALIBRATED",
+      "description": "High wind spread with step-24 directional shift on synthetic_dev_v0_1 (plus honest probe of synthetic_bundle occupancy conflict)"
+    },
+    {
+      "scenario_id": "TERRAIN_BOUNDARIES_H72",
+      "horizon_steps": 72,
+      "checkpoint_step": 18,
+      "seed_tier": "single_held_out",
+      "synthetic_reserves_tag": "REAL_OOTY_MASK_ZERO_FABRICATED_DEPOTS / UNCALIBRATED_FUEL",
+      "description": "Real Ooty DEM/WorldCover masks with explicit causal estimated weather profile and zero fabricated depots"
+    },
+    {
+      "scenario_id": "RESOURCE_CONTAINMENT_H72",
+      "horizon_steps": 72,
+      "checkpoint_step": 12,
+      "seed_tier": "single_held_out",
+      "synthetic_reserves_tag": "SYNTHETIC / UNCALIBRATED",
+      "description": "Staggered multi-ignition containment on water-partitioned grid with build_synthetic_reserve_catalogue"
+    },
+    {
+      "scenario_id": "WIND_REVERSAL_180DEG",
+      "horizon_steps": 32,
+      "checkpoint_step": 10,
+      "seed_tier": "medium",
+      "synthetic_reserves_tag": "SYNTHETIC / UNCALIBRATED",
+      "description": "Directional 180-deg off-stride wind reversal (90 -> 270 deg at step 12, stride=10) under PhysicsInformedSpreadModel"
+    },
+    {
+      "scenario_id": "STOCHASTIC_HIGH_WIND_CRN",
+      "horizon_steps": 24,
+      "checkpoint_step": 3,
+      "seed_tier": "stochastic_crn",
+      "synthetic_reserves_tag": "SYNTHETIC / UNCALIBRATED",
+      "description": "StochasticNeighborBaselineSpread paired CRN (step_indexed_crn=True); isotropic spread cannot prove directional wind adaptation"
+    },
+    {
+      "scenario_id": "MULTI_FRONT_FIRE",
+      "horizon_steps": 20,
+      "checkpoint_step": 4,
+      "seed_tier": "medium",
+      "synthetic_reserves_tag": "SYNTHETIC / UNCALIBRATED",
+      "description": "Three concurrent fire fronts testing dynamic front/sector clustering and coalition coordination"
+    },
+    {
+      "scenario_id": "HETEROGENEOUS_FLEET",
+      "horizon_steps": 22,
+      "checkpoint_step": 3,
+      "seed_tier": "medium",
+      "synthetic_reserves_tag": "SYNTHETIC / UNCALIBRATED",
+      "description": "Heterogeneous Ground Crews + Type 3 Engine + Type 6 Brush Engine + Water Tender"
+    },
+    {
+      "scenario_id": "DEPOT_AND_REPLENISHMENT",
+      "horizon_steps": 22,
+      "checkpoint_step": 2,
+      "seed_tier": "medium",
+      "synthetic_reserves_tag": "SYNTHETIC / UNCALIBRATED",
+      "description": "Tank depletion, water-source refill, depot mobilisation delay, and tender support"
+    },
+    {
+      "scenario_id": "DELAYED_DETECTION_CAUSAL",
+      "horizon_steps": 22,
+      "checkpoint_step": 6,
+      "seed_tier": "medium",
+      "synthetic_reserves_tag": "SYNTHETIC / UNCALIBRATED",
+      "description": "Delayed detection (detection_delay_steps=6) with strict CAUSAL_ONLY gating and pre-detection rejection check"
+    },
+    {
+      "scenario_id": "DYNAMIC_RESERVE_MOBILISATION",
+      "horizon_steps": 26,
+      "checkpoint_step": 4,
+      "seed_tier": "medium",
+      "synthetic_reserves_tag": "SYNTHETIC / UNCALIBRATED",
+      "description": "OnlineProgressiveMobiliser starting from minimal initial fleet and escalating finite synthetic depot reserves"
+    },
+    {
+      "scenario_id": "WATER_BARRIER_CORRIDORS",
+      "horizon_steps": 22,
+      "checkpoint_step": 2,
+      "seed_tier": "medium",
+      "synthetic_reserves_tag": "SYNTHETIC / UNCALIBRATED",
+      "description": "Isolated West/East corridors separated by code=80 water barrier verifying zero water-crossing suppression"
+    }
+  ],
+  "fleet_size_experiments": {
+    "no_artificial_cap_max_total_units_tested": 16,
+    "configurations": [
+      "woodland_gate_a_progressive_packages",
+      "heterogeneous_crews_engines_tenders_specialists",
+      "mobilisation_timing_and_initial_staging_sweep",
+      "real_ooty_finite_infeasibility_check"
+    ]
+  },
+  "profiling": {
+    "fleet_scaling_sizes": [2, 4, 8, 12, 16],
+    "cprofile_workloads": [
+      "WOODLAND_BASELINE_H72_HCMAPC",
+      "WOODLAND_BASELINE_H72_WindTriggered_RH",
+      "MULTI_FRONT_H20_HCMAPC"
+    ]
+  }
+}

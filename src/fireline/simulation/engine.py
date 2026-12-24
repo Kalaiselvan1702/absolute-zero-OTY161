@@ -33,6 +33,18 @@ from fireline.contracts.dataset import FirelineDataset
 from fireline.contracts.grid import GridSpec
 from fireline.contracts.provenance import LayerProvenance
 from fireline.contracts.scenarios import ScenarioSpec
+from fireline.contracts.weather_continuity import (
+    WeatherContinuationPolicy,
+    WeatherMissingReport,
+    WeatherResolutionResult,
+    WeatherTimeline,
+)
+from fireline.data.weather_continuity import (
+    project_causal_weather_timeline,
+    resolve_weather_for_step,
+    validate_weather_variables,
+    weather_timeline_from_dataset,
+)
 from fireline.simulation.checkpoint import (
     ASSET_EXPOSURE_EVALUATED,
     ASSET_EXPOSURE_UNAVAILABLE,
@@ -40,6 +52,10 @@ from fireline.simulation.checkpoint import (
     CheckpointBoundary,
     RolloutOutcome,
     SimulationCheckpoint,
+    _VERIFIED_CHECKPOINT_SEQUENCES,
+    _VerifiedCheckpointSequences,
+    freeze_event,
+    freeze_snapshot,
     thaw_event,
     thaw_snapshot,
 )
@@ -252,6 +268,7 @@ class SimulationResult:
     agent_events: tuple[Any, ...] = ()
     final_agent_states: dict[str, Any] = field(default_factory=dict)
     agent_summary: dict[str, Any] = field(default_factory=dict)
+    weather_missing_report: WeatherMissingReport | None = None
 
     def __post_init__(self) -> None:
         if self.arrival_time_minutes is not None:
@@ -297,6 +314,8 @@ class SimulationResult:
             out["calibration_status"] = self.effective_model_config.get("calibration_status")
         if self.agent_summary:
             out["agent_summary"] = dict(self.agent_summary)
+        if self.weather_missing_report is not None:
+            out["weather_missing_report"] = self.weather_missing_report.to_dict()
         return out
 
     def to_json_summary(self) -> str:
@@ -347,6 +366,8 @@ def _execute_single_interval(
     controller: Any | None,
     prepared_pre_dispatch: Any | None,
     forced_dispatch_plan: Any | None,
+    forced_logistics_plan: Any | None = None,
+    weather_step_override: Any | None = None,
     include_prepared_events: bool,
     external_cutoff_grid: np.ndarray | None,
     active_ids: list[str],
@@ -378,9 +399,17 @@ def _execute_single_interval(
                 interval_start_state,
                 prepared_pre_dispatch,
                 forced_dispatch_plan=forced_dispatch_plan,
+                forced_logistics_plan=forced_logistics_plan,
                 include_prepared_events=include_prepared_events,
             )
         else:
+            if forced_logistics_plan is not None and hasattr(controller, "apply_logistics_plan"):
+                controller.apply_logistics_plan(
+                    forced_logistics_plan,
+                    sim_state=interval_start_state,
+                    step=step_idx,
+                    elapsed_minutes=float(elapsed_start),
+                )
             pre_out = controller.step_pre_spread(
                 interval_start_state,
                 step=step_idx,
@@ -401,9 +430,10 @@ def _execute_single_interval(
 
     # Stage 5: Propose spread strictly from interval_start_state, supplying exact
     # suppression_cutoff_minutes so pre-suppression spread is NEVER retroactively cancelled.
-    weather_step = None
+    weather_step = weather_step_override
     if (
-        dataset.weather is not None
+        weather_step is None
+        and dataset.weather is not None
         and step_idx in dataset.weather.records["step"].values
     ):
         weather_step = dataset.weather.get_step(step_idx)
@@ -486,8 +516,11 @@ def _execute_single_interval(
 
     # Stage 7: Deterministic row-major event logging & snapshot capture.
     if events_log is not None:
+        spot_ignited_set = frozenset(proposal.metadata.get("spotting_ignited_coords", ()))
         ign_rows, ign_cols = np.nonzero(spread_ignited)
         for r, c in zip(ign_rows.tolist(), ign_cols.tolist()):
+            if (r, c) in spot_ignited_set:
+                continue
             ign_meta: dict[str, Any] = {"cause": "spread_proposal", "model": model.model_name}
             if proposal.ignition_times_minutes is not None:
                 ign_meta["ignition_time_minutes"] = round(
@@ -502,6 +535,27 @@ def _execute_single_interval(
                     col=c,
                     event_id=f"cell:{r},{c}",
                     metadata=ign_meta,
+                )
+            )
+
+        for spot_rec in proposal.metadata.get("spotting_attempts", ()):
+            t_cell = spot_rec.get("potential_landing_cell", (None, None))
+            tr_val, tc_val = int(t_cell[0]), int(t_cell[1])
+            in_bounds = 0 <= tr_val < dataset.grid.rows and 0 <= tc_val < dataset.grid.cols
+            is_spot_ign = spot_rec.get("ignition_outcome") == "IGNITED"
+            events_log.append(
+                SimulationEvent(
+                    event_type=(
+                        SimulationEventType.SPOT_IGNITION
+                        if is_spot_ign
+                        else SimulationEventType.FIREBRAND_EVENT
+                    ),
+                    step=step_idx + 1,
+                    elapsed_minutes=elapsed_end,
+                    row=(tr_val if in_bounds else None),
+                    col=(tc_val if in_bounds else None),
+                    event_id=str(spot_rec.get("rng_event_id", f"spot:{step_idx}")),
+                    metadata=dict(spot_rec),
                 )
             )
 
@@ -611,6 +665,7 @@ def _build_simulation_result(
     completion_reason: CompletionReason,
     agents_active: bool,
     controller: Any | None,
+    weather_missing_report: WeatherMissingReport | None = None,
 ) -> SimulationResult:
     if not snapshots or snapshots[-1].step != current_state.step:
         snapshots.append(
@@ -622,6 +677,7 @@ def _build_simulation_result(
             )
         )
 
+    spot_sum = model.get_spotting_summary() if hasattr(model, "get_spotting_summary") else {}
     metrics = compute_simulation_metrics(
         initial_state,
         current_state,
@@ -638,6 +694,12 @@ def _build_simulation_result(
             if controller is not None
             else int(current_state.suppressed_count)
         ),
+        potential_firebrand_events=int(spot_sum.get("potential_firebrand_events", 0)),
+        successful_landings=int(spot_sum.get("successful_landings", 0)),
+        successful_spot_ignitions=int(spot_sum.get("successful_spot_ignitions", 0)),
+        failed_ignition_attempts=int(spot_sum.get("failed_ignition_attempts", 0)),
+        spot_fires_across_water=int(spot_sum.get("spot_fires_across_water", 0)),
+        spot_fires_across_non_burnable=int(spot_sum.get("spot_fires_across_non_burnable", 0)),
     )
 
     arrival_map = (
@@ -697,7 +759,133 @@ def _build_simulation_result(
         agent_events=(tuple(controller.events) if controller is not None else ()),
         final_agent_states=(dict(controller.states) if controller is not None else {}),
         agent_summary=(controller.summary() if controller is not None else {}),
+        weather_missing_report=weather_missing_report,
     )
+
+
+def _model_has_explicit_estimated_wind(model: Any) -> bool:
+    mode = getattr(model, "input_mode", None)
+    prof = getattr(model, "estimated_profile", None)
+    return (
+        mode is not None
+        and getattr(mode, "value", str(mode)) == "explicit_estimated_scenario"
+        and prof is not None
+        and getattr(prof, "wind_speed_m_s", None) is not None
+        and getattr(prof, "wind_direction_from_deg", None) is not None
+    )
+
+
+def _resolve_interval_weather(
+    dataset: FirelineDataset,
+    step_idx: int,
+    *,
+    cfg: SimulationConfig,
+    model: Any,
+    weather_timeline_override: WeatherTimeline | None = None,
+    decision_step: int | None = None,
+    causal_only: bool = False,
+) -> tuple[Any | None, WeatherResolutionResult | None, WeatherMissingReport | None]:
+    """Resolve interval weather forcing cleanly without last-value extrapolation."""
+    eff_timeline = (
+        weather_timeline_override
+        if weather_timeline_override is not None
+        else dataset.weather_timeline
+    )
+    if eff_timeline is not None:
+        if causal_only and decision_step is not None:
+            eff_timeline = project_causal_weather_timeline(
+                eff_timeline, decision_step=decision_step
+            )
+        if cfg.require_humidity_input and not eff_timeline.require_humidity:
+            eff_timeline = replace(eff_timeline, require_humidity=True)
+        if cfg.require_temperature_input and not eff_timeline.require_temperature:
+            eff_timeline = replace(eff_timeline, require_temperature=True)
+        res = resolve_weather_for_step(
+            eff_timeline,
+            step_idx,
+            decision_step=decision_step,
+            causal_only=causal_only,
+        )
+        if res.is_available:
+            return res.weather_step, res, None
+        return None, res, res.missing_report
+
+    if (
+        cfg.strict_weather_continuity
+        or cfg.weather_continuation_policy is not None
+        or cfg.require_humidity_input
+        or cfg.require_temperature_input
+    ):
+        pol = (
+            cfg.weather_continuation_policy
+            if cfg.weather_continuation_policy is not None
+            else WeatherContinuationPolicy.PAUSE_WEATHER_UNAVAILABLE
+        )
+        lifted = weather_timeline_from_dataset(
+            dataset,
+            policy=pol,
+            require_wind=True,
+            require_humidity=bool(cfg.require_humidity_input),
+            require_temperature=bool(cfg.require_temperature_input),
+        )
+        if causal_only and decision_step is not None:
+            lifted = project_causal_weather_timeline(lifted, decision_step=decision_step)
+        res = resolve_weather_for_step(
+            lifted,
+            step_idx,
+            decision_step=decision_step,
+            causal_only=causal_only,
+        )
+        if res.is_available:
+            return res.weather_step, res, None
+        return None, res, res.missing_report
+
+    # Legacy default path when no timeline or strict continuity flag is requested:
+    if dataset.weather is not None:
+        dt_min = int(cfg.step_minutes)
+        s_min = int(step_idx) * dt_min
+        e_min = s_min + dt_min
+        if step_idx in dataset.weather.records["step"].values:
+            ws = dataset.weather.get_step(step_idx)
+            bad = validate_weather_variables(
+                ws, require_wind=True, require_humidity=False, require_temperature=False
+            )
+            if bad:
+                return (
+                    None,
+                    None,
+                    WeatherMissingReport(
+                        step=int(step_idx),
+                        elapsed_start_min=s_min,
+                        elapsed_end_min=e_min,
+                        missing_variables=bad,
+                        reason_code="OBSERVED_MISSING_REQUIRED_VARIABLES",
+                        detail=(
+                            f"Weather record at step {step_idx} has missing/invalid variables: "
+                            f"{list(bad)}."
+                        ),
+                        attempted_policies=(WeatherContinuationPolicy.CONTINUE_OBSERVED.value,),
+                    ),
+                )
+            return ws, None, None
+        if not _model_has_explicit_estimated_wind(model):
+            return (
+                None,
+                None,
+                WeatherMissingReport(
+                    step=int(step_idx),
+                    elapsed_start_min=s_min,
+                    elapsed_end_min=e_min,
+                    missing_variables=("wind_speed_m_s", "wind_direction_from_deg"),
+                    reason_code="WEATHER_INPUT_EXHAUSTED",
+                    detail=(
+                        f"Weather input exhausted at step {step_idx}: dataset weather "
+                        f"covers {dataset.weather.num_steps} step(s)."
+                    ),
+                    attempted_policies=(WeatherContinuationPolicy.CONTINUE_OBSERVED.value,),
+                ),
+            )
+    return None, None, None
 
 
 def _prepare_run_setup(
@@ -913,6 +1101,9 @@ def _build_checkpoint(
     completed: bool,
     completion_reason: CompletionReason,
     retain_history: bool,
+    weather_missing_report: WeatherMissingReport | None = None,
+    weather_resolution_summary: Mapping[str, Any] | None = None,
+    base_checkpoint: SimulationCheckpoint | None = None,
 ) -> SimulationCheckpoint:
     # Filter pending ignitions strictly according to boundary & causal mode.
     if causal_mode == CausalMode.CAUSAL_ONLY:
@@ -932,14 +1123,107 @@ def _build_checkpoint(
     model_snap = _clone_spread_model_for_checkpoint(
         model, retain_history=retain_history, freeze_dynamic=True
     )
-    ctrl_snap = (
-        controller.clone(retain_history=retain_history, freeze_buffers=True)
-        if controller is not None
-        else None
-    )
     initial_mass_kg = compute_fuel_mass_kg(initial_state.fuel_remaining, dataset.grid)
     cur_cons_kg = compute_fuel_mass_kg(current_state.fuel_consumed, dataset.grid)
     cur_rem_kg = compute_fuel_mass_kg(current_state.fuel_remaining, dataset.grid)
+
+    if retain_history and base_checkpoint is not None:
+        sim_events_tuple = base_checkpoint.simulation_events + tuple(
+            freeze_event(ev) for ev in events_log
+        )
+        snapshots_tuple = base_checkpoint.snapshots + tuple(
+            freeze_snapshot(s) for s in snapshots
+        )
+        if controller is not None:
+            ctrl_snap = controller.clone(retain_history=False, freeze_buffers=True)
+            if controller.logistics_manager is not None:
+                ctrl_snap.logistics_manager = controller.logistics_manager.clone(
+                    freeze_buffers=True, retain_history=True
+                )
+            agent_events_tuple = base_checkpoint.agent_events + tuple(
+                freeze_event(ev) for ev in controller.events
+            )
+            ctrl_snap.events = agent_events_tuple
+        else:
+            ctrl_snap = None
+            agent_events_tuple = ()
+        verified_ctx: _VerifiedCheckpointSequences | None = _VerifiedCheckpointSequences(
+            simulation_events=sim_events_tuple,
+            agent_events=agent_events_tuple,
+            snapshots=snapshots_tuple,
+        )
+    else:
+        ctrl_snap = (
+            controller.clone(retain_history=retain_history, freeze_buffers=True)
+            if controller is not None
+            else None
+        )
+        sim_events_tuple = tuple(events_log) if retain_history else ()
+        agent_events_tuple = (
+            tuple(ctrl_snap.events)
+            if (retain_history and ctrl_snap is not None)
+            else ()
+        )
+        snapshots_tuple = tuple(snapshots) if retain_history else ()
+        verified_ctx = None
+
+    token = _VERIFIED_CHECKPOINT_SEQUENCES.set(verified_ctx) if verified_ctx is not None else None
+    try:
+        return SimulationCheckpoint(
+            boundary=boundary,
+            simulation_id=sim_id,
+            dataset_name=dataset.dataset_name,
+            scenario_id=scenario_id,
+            scenario_spec=sc_obj,
+            scenario_overrides=(dict(sc_obj.overrides) if sc_obj is not None and sc_obj.overrides else {}),
+            config=cfg,
+            original_horizon_steps=cfg.horizon_steps,
+            steps_executed=steps_executed,
+            next_step_index=next_step_index,
+            initial_state=initial_state,
+            current_state=current_state,
+            fuel_provenance=fuel_provenance,
+            ever_ignited_mask=ever_ignited_mask,
+            ignition_event_count=ignition_event_count,
+            spread_model_snapshot=model_snap,
+            controller_snapshot=ctrl_snap,
+            prepared_pre_dispatch=prepared_pre_dispatch,
+            external_suppression_cutoff_minutes=external_cutoff_grid,
+            rng_bit_generator_type=type(rng.bit_generator).__name__,
+            rng_state=copy.deepcopy(rng.bit_generator.state),
+            seed=cfg.seed,
+            step_indexed_crn=step_indexed_crn,
+            active_ignition_ids=tuple(active_ids),
+            resolved_ignition_records=tuple(resolved_ignition_records),
+            pending_ignitions_by_step=pending_items,
+            causal_mode=causal_mode,
+            simulation_events=sim_events_tuple,
+            agent_events=agent_events_tuple,
+            snapshots=snapshots_tuple,
+            completed=completed,
+            completion_reason=completion_reason,
+            history_retained=retain_history,
+            total_capacity_consumed_units=(
+                float(controller.total_capacity_consumed) if controller is not None else 0.0
+            ),
+            targets_suppressed_count=(
+                int(controller.targets_suppressed_count)
+                if controller is not None
+                else int(current_state.suppressed_count)
+            ),
+            initial_fuel_mass_kg=initial_mass_kg,
+            current_consumed_mass_kg=cur_cons_kg,
+            current_remaining_mass_kg=cur_rem_kg,
+            weather_missing_report=weather_missing_report,
+            weather_resolution_summary=(
+                dict(weather_resolution_summary)
+                if weather_resolution_summary is not None
+                else None
+            ),
+        )
+    finally:
+        if token is not None:
+            _VERIFIED_CHECKPOINT_SEQUENCES.reset(token)
 
     return SimulationCheckpoint(
         boundary=boundary,
@@ -990,6 +1274,12 @@ def _build_checkpoint(
         initial_fuel_mass_kg=initial_mass_kg,
         current_consumed_mass_kg=cur_cons_kg,
         current_remaining_mass_kg=cur_rem_kg,
+        weather_missing_report=weather_missing_report,
+        weather_resolution_summary=(
+            dict(weather_resolution_summary)
+            if weather_resolution_summary is not None
+            else None
+        ),
     )
 
 
@@ -1006,6 +1296,7 @@ def run_simulation(
     dispatch_policy: Any | None = None,
     suppression_cutoff_minutes: np.ndarray | None = None,
     step_indexed_crn: bool = False,
+    weather_timeline: WeatherTimeline | None = None,
 ) -> SimulationResult:
     """Execute a deterministic simulation with optional multi-agent firefighting."""
     ctx = _prepare_run_setup(
@@ -1038,6 +1329,7 @@ def run_simulation(
     current_state = initial_state
     completion_reason = CompletionReason.HORIZON_REACHED
     steps_executed = 0
+    weather_missing_report: WeatherMissingReport | None = None
 
     has_future_after_0 = any(s > 0 for s in by_step)
     if cfg.early_stop and current_state.burning_count == 0 and not has_future_after_0:
@@ -1053,6 +1345,29 @@ def run_simulation(
     else:
         for step_idx in range(cfg.horizon_steps):
             elapsed_start = step_idx * cfg.step_minutes
+            ws_resolved, _, missing_rep = _resolve_interval_weather(
+                dataset,
+                step_idx,
+                cfg=cfg,
+                model=model,
+                weather_timeline_override=weather_timeline,
+            )
+            if missing_rep is not None:
+                weather_missing_report = missing_rep
+                completion_reason = CompletionReason.WEATHER_INPUT_EXHAUSTED
+                events_log.append(
+                    SimulationEvent(
+                        event_type=SimulationEventType.SIMULATION_TERMINATED,
+                        step=current_state.step,
+                        elapsed_minutes=current_state.elapsed_minutes,
+                        metadata={
+                            "reason": completion_reason.value,
+                            "missing_report": missing_rep.to_dict(),
+                        },
+                    )
+                )
+                break
+
             steps_executed = step_idx + 1
 
             if step_idx == 0:
@@ -1085,6 +1400,7 @@ def run_simulation(
                 controller=controller,
                 prepared_pre_dispatch=None,
                 forced_dispatch_plan=None,
+                weather_step_override=ws_resolved,
                 include_prepared_events=True,
                 external_cutoff_grid=external_cutoff_grid,
                 active_ids=active_ids,
@@ -1124,6 +1440,7 @@ def run_simulation(
         completion_reason=completion_reason,
         agents_active=ctx["agents_active"],
         controller=controller,
+        weather_missing_report=weather_missing_report,
     )
 
 
@@ -1144,6 +1461,7 @@ def capture_simulation_checkpoint(
     step_indexed_crn: bool = False,
     causal_only: bool | None = None,
     retain_history: bool = True,
+    weather_timeline: WeatherTimeline | None = None,
 ) -> SimulationCheckpoint:
     """Run deterministically up to ``(at_step, boundary)`` and return a frozen checkpoint.
 
@@ -1210,6 +1528,8 @@ def capture_simulation_checkpoint(
     completion_reason = CompletionReason.HORIZON_REACHED
     steps_executed = 0
     completed = False
+    weather_missing_report: WeatherMissingReport | None = None
+    last_weather_summary: dict[str, Any] | None = None
 
     has_future_after_0 = any(s > 0 for s in by_step)
     if cfg.early_stop and current_state.burning_count == 0 and not has_future_after_0:
@@ -1230,6 +1550,34 @@ def capture_simulation_checkpoint(
     else:
         for step_idx in range(at_step):
             elapsed_start = step_idx * cfg.step_minutes
+            ws_resolved, res_w, missing_rep = _resolve_interval_weather(
+                dataset,
+                step_idx,
+                cfg=cfg,
+                model=model,
+                weather_timeline_override=weather_timeline,
+            )
+            if missing_rep is not None:
+                weather_missing_report = missing_rep
+                if res_w is not None:
+                    last_weather_summary = res_w.to_dict()
+                completion_reason = CompletionReason.WEATHER_INPUT_EXHAUSTED
+                completed = True
+                events_log.append(
+                    SimulationEvent(
+                        event_type=SimulationEventType.SIMULATION_TERMINATED,
+                        step=current_state.step,
+                        elapsed_minutes=current_state.elapsed_minutes,
+                        metadata={
+                            "reason": completion_reason.value,
+                            "missing_report": missing_rep.to_dict(),
+                        },
+                    )
+                )
+                break
+            if res_w is not None:
+                last_weather_summary = res_w.to_dict()
+
             steps_executed = step_idx + 1
             if step_idx == 0:
                 interval_start_state = current_state
@@ -1267,6 +1615,7 @@ def capture_simulation_checkpoint(
                 controller=controller,
                 prepared_pre_dispatch=None,
                 forced_dispatch_plan=None,
+                weather_step_override=ws_resolved,
                 include_prepared_events=True,
                 external_cutoff_grid=external_cutoff_grid,
                 active_ids=active_ids,
@@ -1363,6 +1712,8 @@ def capture_simulation_checkpoint(
         completed=completed,
         completion_reason=completion_reason,
         retain_history=retain_history,
+        weather_missing_report=weather_missing_report,
+        weather_resolution_summary=last_weather_summary,
     )
 
 
@@ -1403,6 +1754,7 @@ def run_simulation_from_checkpoint(
     step_indexed_crn: bool | None = None,
     rollout_seed: int | None = None,
     external_suppression_cutoff_minutes: np.ndarray | None = None,
+    weather_timeline: WeatherTimeline | None = None,
 ) -> RolloutOutcome:
     """Resume an isolated branch from a frozen checkpoint without mutating parent state.
 
@@ -1533,6 +1885,31 @@ def run_simulation_from_checkpoint(
     if not checkpoint.completed:
         completion_reason = CompletionReason.HORIZON_REACHED
         for step_idx in range(start_step, end_step_limit):
+            ws_resolved, _, missing_rep = _resolve_interval_weather(
+                dataset,
+                step_idx,
+                cfg=cfg,
+                model=model,
+                weather_timeline_override=weather_timeline,
+                decision_step=start_step,
+                causal_only=causal_only,
+            )
+            if missing_rep is not None:
+                completion_reason = CompletionReason.WEATHER_INPUT_EXHAUSTED
+                if events_log is not None:
+                    events_log.append(
+                        SimulationEvent(
+                            event_type=SimulationEventType.SIMULATION_TERMINATED,
+                            step=current_state.step,
+                            elapsed_minutes=current_state.elapsed_minutes,
+                            metadata={
+                                "reason": completion_reason.value,
+                                "missing_report": missing_rep.to_dict(),
+                            },
+                        )
+                    )
+                break
+
             is_resume_stage1 = (
                 step_idx == start_step
                 and checkpoint.boundary == CheckpointBoundary.STAGE1_PRE_DISPATCH
@@ -1586,6 +1963,7 @@ def run_simulation_from_checkpoint(
                 controller=controller,
                 prepared_pre_dispatch=prep,
                 forced_dispatch_plan=forced_here,
+                weather_step_override=ws_resolved,
                 include_prepared_events=inc_prep_events,
                 external_cutoff_grid=ext_cut,
                 active_ids=active_ids,
@@ -1653,10 +2031,15 @@ def run_simulation_from_checkpoint(
         if hasattr(model, "get_arrival_time_minutes")
         else None
     )
+    spotting_enabled = bool(hasattr(model, "params") and getattr(model.params, "enable_spotting", False))
     crn_label = (
         "STEP_INDEXED_SEED_SEQUENCE_CRN"
         if use_crn
-        else ("DETERMINISTIC_PHYSICS_NO_RNG" if model.model_name == "reduced_order_physics_mtt" else "SEQUENTIAL_RNG_STATE_ONLY")
+        else (
+            "DETERMINISTIC_PHYSICS_NO_RNG"
+            if (model.model_name == "reduced_order_physics_mtt" and not spotting_enabled)
+            else "SEQUENTIAL_RNG_STATE_ONLY"
+        )
     )
 
     return RolloutOutcome(
@@ -1739,6 +2122,7 @@ def continue_simulation_from_checkpoint(
     override_dispatch_policy: Any | None = None,
     step_indexed_crn: bool | None = None,
     external_suppression_cutoff_minutes: np.ndarray | None = None,
+    weather_timeline: WeatherTimeline | None = None,
 ) -> SimulationResult:
     """Continue a POST_STEP checkpoint to original horizon returning a full SimulationResult."""
     if checkpoint.boundary != CheckpointBoundary.POST_STEP:
@@ -1793,11 +2177,35 @@ def continue_simulation_from_checkpoint(
     current_state = checkpoint.current_state
     completion_reason = checkpoint.completion_reason
     steps_executed = checkpoint.steps_executed
+    weather_missing_report: WeatherMissingReport | None = checkpoint.weather_missing_report
 
     if not checkpoint.completed:
         completion_reason = CompletionReason.HORIZON_REACHED
         for step_idx in range(checkpoint.next_step_index, checkpoint.original_horizon_steps):
             elapsed_start = step_idx * cfg.step_minutes
+            ws_resolved, _, missing_rep = _resolve_interval_weather(
+                dataset,
+                step_idx,
+                cfg=cfg,
+                model=model,
+                weather_timeline_override=weather_timeline,
+            )
+            if missing_rep is not None:
+                weather_missing_report = missing_rep
+                completion_reason = CompletionReason.WEATHER_INPUT_EXHAUSTED
+                events_log.append(
+                    SimulationEvent(
+                        event_type=SimulationEventType.SIMULATION_TERMINATED,
+                        step=current_state.step,
+                        elapsed_minutes=current_state.elapsed_minutes,
+                        metadata={
+                            "reason": completion_reason.value,
+                            "missing_report": missing_rep.to_dict(),
+                        },
+                    )
+                )
+                break
+
             steps_executed = step_idx + 1
             if step_idx == 0:
                 interval_start_state = current_state
@@ -1829,6 +2237,7 @@ def continue_simulation_from_checkpoint(
                 controller=controller,
                 prepared_pre_dispatch=None,
                 forced_dispatch_plan=None,
+                weather_step_override=ws_resolved,
                 include_prepared_events=True,
                 external_cutoff_grid=ext_cut,
                 active_ids=active_ids,
@@ -1868,6 +2277,7 @@ def continue_simulation_from_checkpoint(
         completion_reason=completion_reason,
         agents_active=controller is not None,
         controller=controller,
+        weather_missing_report=weather_missing_report,
     )
 
 
@@ -1917,9 +2327,14 @@ def prepare_stage1_checkpoint(
         freeze_dynamic=False,
     )
     controller = checkpoint.controller_snapshot.clone(
-        retain_history=retain_history,
+        retain_history=False,
         freeze_buffers=False,
     )
+    if retain_history and checkpoint.controller_snapshot.logistics_manager is not None:
+        controller.logistics_manager = checkpoint.controller_snapshot.logistics_manager.clone(
+            freeze_buffers=False,
+            retain_history=True,
+        )
     rng = checkpoint.restore_rng()
 
     ext_cut = (
@@ -1932,12 +2347,10 @@ def prepare_stage1_checkpoint(
     resolved_ignition_records = list(checkpoint.resolved_ignition_records)
     ever_ignited_mask = np.array(checkpoint.ever_ignited_mask, dtype=bool, copy=True)
     ignition_event_count = int(checkpoint.ignition_event_count)
-    events_log: list[SimulationEvent] = (
-        [thaw_event(ev) for ev in checkpoint.simulation_events] if retain_history else []
-    )
-    snapshots: list[SimulationSnapshot] = (
-        [thaw_snapshot(s) for s in checkpoint.snapshots] if retain_history else []
-    )
+    # Only accumulate delta events emitted during this preparation step; _build_checkpoint
+    # structurally shares checkpoint's frozen prefix in O(1).
+    events_log: list[SimulationEvent] = []
+    snapshots: list[SimulationSnapshot] = []
 
     step_idx = checkpoint.next_step_index
     elapsed_start = step_idx * cfg.step_minutes
@@ -2002,6 +2415,7 @@ def prepare_stage1_checkpoint(
         completed=False,
         completion_reason=checkpoint.completion_reason,
         retain_history=retain_history,
+        base_checkpoint=checkpoint,
     )
 
 
@@ -2010,8 +2424,10 @@ def advance_checkpoint_one_step(
     dataset: FirelineDataset,
     *,
     forced_dispatch_plan: Any | None = None,
+    forced_logistics_plan: Any | None = None,
     override_dispatch_policy: Any | None = None,
     external_suppression_cutoff_minutes: np.ndarray | None = None,
+    weather_timeline: WeatherTimeline | None = None,
 ) -> SimulationCheckpoint:
     """Advance an uncompleted checkpoint by exactly one interval ``k -> k + 1``.
 
@@ -2044,6 +2460,96 @@ def advance_checkpoint_one_step(
     if forced_dispatch_plan is not None and checkpoint.controller_snapshot is None:
         raise ValueError("forced_dispatch_plan requires agents to be enabled.")
 
+    # Resolve interval weather BEFORE prepare_stage1_checkpoint so a weather pause at
+    # POST_STEP(k) never triggers Stage-0/1 mutations (scheduled ignitions, agent prep).
+    pre_model = _clone_spread_model_for_checkpoint(
+        checkpoint.spread_model_snapshot,
+        retain_history=False,
+        freeze_dynamic=False,
+    )
+    ws_resolved, res_w, missing_rep = _resolve_interval_weather(
+        dataset,
+        checkpoint.next_step_index,
+        cfg=cfg,
+        model=pre_model,
+        weather_timeline_override=weather_timeline,
+    )
+    if missing_rep is not None:
+        retain_history_pause = bool(checkpoint.history_retained)
+        pause_events: list[SimulationEvent] | None = [] if retain_history_pause else None
+        if pause_events is not None:
+            pause_events.append(
+                SimulationEvent(
+                    event_type=SimulationEventType.SIMULATION_TERMINATED,
+                    step=checkpoint.current_state.step,
+                    elapsed_minutes=checkpoint.current_state.elapsed_minutes,
+                    metadata={
+                        "reason": CompletionReason.WEATHER_INPUT_EXHAUSTED.value,
+                        "missing_report": missing_rep.to_dict(),
+                    },
+                )
+            )
+        pause_snapshots: tuple[SimulationSnapshot, ...] = ()
+        pause_cut: np.ndarray | None = None
+        if external_suppression_cutoff_minutes is not None:
+            pause_cut = np.array(
+                external_suppression_cutoff_minutes, dtype=np.float64, copy=True
+            )
+            if pause_cut.shape != dataset.grid.shape:
+                raise ValueError(
+                    f"external_suppression_cutoff_minutes shape {pause_cut.shape} != {dataset.grid.shape}."
+                )
+        elif checkpoint.external_suppression_cutoff_minutes is not None:
+            pause_cut = np.array(
+                checkpoint.external_suppression_cutoff_minutes, dtype=np.float64, copy=True
+            )
+        if checkpoint.controller_snapshot is not None:
+            pause_ctrl = checkpoint.controller_snapshot.clone(
+                retain_history=False,
+                dispatch_policy=override_dispatch_policy,
+                freeze_buffers=False,
+            )
+            if retain_history_pause and checkpoint.controller_snapshot.logistics_manager is not None:
+                pause_ctrl.logistics_manager = checkpoint.controller_snapshot.logistics_manager.clone(
+                    freeze_buffers=False,
+                    retain_history=True,
+                )
+        else:
+            pause_ctrl = None
+        return _build_checkpoint(
+            boundary=CheckpointBoundary.POST_STEP,
+            dataset=dataset,
+            sim_id=checkpoint.simulation_id,
+            scenario_id=checkpoint.scenario_id,
+            sc_obj=checkpoint.scenario_spec,
+            cfg=cfg,
+            steps_executed=checkpoint.steps_executed,
+            next_step_index=checkpoint.next_step_index,
+            initial_state=checkpoint.initial_state,
+            current_state=checkpoint.current_state,
+            fuel_provenance=checkpoint.fuel_provenance,
+            ever_ignited_mask=np.array(checkpoint.ever_ignited_mask, dtype=bool, copy=True),
+            ignition_event_count=int(checkpoint.ignition_event_count),
+            model=pre_model,
+            controller=pause_ctrl,
+            prepared_pre_dispatch=None,
+            external_cutoff_grid=pause_cut,
+            rng=checkpoint.restore_rng(),
+            step_indexed_crn=checkpoint.step_indexed_crn,
+            active_ids=checkpoint.active_ignition_ids,
+            resolved_ignition_records=checkpoint.resolved_ignition_records,
+            by_step=checkpoint.pending_ignitions_dict(),
+            causal_mode=checkpoint.causal_mode,
+            events_log=(pause_events if pause_events is not None else ()),
+            snapshots=pause_snapshots,
+            completed=True,
+            completion_reason=CompletionReason.WEATHER_INPUT_EXHAUSTED,
+            retain_history=retain_history_pause,
+            weather_missing_report=missing_rep,
+            weather_resolution_summary=(res_w.to_dict() if res_w is not None else None),
+            base_checkpoint=checkpoint,
+        )
+
     if checkpoint.boundary == CheckpointBoundary.POST_STEP and checkpoint.controller_snapshot is not None:
         working = prepare_stage1_checkpoint(checkpoint, dataset)
     else:
@@ -2055,15 +2561,19 @@ def advance_checkpoint_one_step(
         retain_history=retain_history,
         freeze_dynamic=False,
     )
-    controller = (
-        working.controller_snapshot.clone(
-            retain_history=retain_history,
+    if working.controller_snapshot is not None:
+        controller = working.controller_snapshot.clone(
+            retain_history=False,
             dispatch_policy=override_dispatch_policy,
             freeze_buffers=False,
         )
-        if working.controller_snapshot is not None
-        else None
-    )
+        if retain_history and working.controller_snapshot.logistics_manager is not None:
+            controller.logistics_manager = working.controller_snapshot.logistics_manager.clone(
+                freeze_buffers=False,
+                retain_history=True,
+            )
+    else:
+        controller = None
     rng = working.restore_rng()
 
     ext_cut: np.ndarray | None = None
@@ -2082,12 +2592,8 @@ def advance_checkpoint_one_step(
     ever_ignited_mask = np.array(working.ever_ignited_mask, dtype=bool, copy=True)
     ignition_event_count = int(working.ignition_event_count)
 
-    events_log: list[SimulationEvent] | None = (
-        [thaw_event(ev) for ev in working.simulation_events] if retain_history else None
-    )
-    snapshots: list[SimulationSnapshot] | None = (
-        [thaw_snapshot(s) for s in working.snapshots] if retain_history else None
-    )
+    events_log: list[SimulationEvent] | None = [] if retain_history else None
+    snapshots: list[SimulationSnapshot] | None = [] if retain_history else None
 
     step_idx = working.next_step_index
     interval_start_state = working.current_state
@@ -2126,6 +2632,8 @@ def advance_checkpoint_one_step(
         controller=controller,
         prepared_pre_dispatch=working.prepared_pre_dispatch,
         forced_dispatch_plan=forced_dispatch_plan,
+        forced_logistics_plan=forced_logistics_plan,
+        weather_step_override=ws_resolved,
         include_prepared_events=False,
         external_cutoff_grid=ext_cut,
         active_ids=active_ids,
@@ -2184,6 +2692,9 @@ def advance_checkpoint_one_step(
         completed=completed,
         completion_reason=completion_reason,
         retain_history=retain_history,
+        weather_missing_report=None,
+        weather_resolution_summary=(res_w.to_dict() if res_w is not None else None),
+        base_checkpoint=working,
     )
 
 
@@ -2222,6 +2733,20 @@ def project_causal_decision_checkpoint(
         if checkpoint.controller_snapshot is not None
         else None
     )
+    # Preserve only strictly causal, already-realized ignition/spotting events (step <= next_step_index)
+    # so downstream demand, task, and adaptive triggers can detect SPOT_IGNITION / IGNITION_ACCEPTED
+    # without retaining bulky history buffers or leaking future scheduled ignitions.
+    _CAUSAL_EVENT_TYPES = frozenset({
+        SimulationEventType.SPOT_IGNITION,
+        SimulationEventType.IGNITION_ACCEPTED,
+        SimulationEventType.IGNITION_REJECTED,
+    })
+    causal_sim_events = tuple(
+        ev
+        for ev in checkpoint.simulation_events
+        if int(ev.step) <= int(checkpoint.next_step_index)
+        and ev.event_type in _CAUSAL_EVENT_TYPES
+    )
     return SimulationCheckpoint(
         boundary=CheckpointBoundary.STAGE1_PRE_DISPATCH,
         simulation_id=checkpoint.simulation_id,
@@ -2250,7 +2775,7 @@ def project_causal_decision_checkpoint(
         resolved_ignition_records=checkpoint.resolved_ignition_records,
         pending_ignitions_by_step=(),
         causal_mode=CausalMode.CAUSAL_ONLY,
-        simulation_events=(),
+        simulation_events=causal_sim_events,
         agent_events=(),
         snapshots=(),
         completed=False,

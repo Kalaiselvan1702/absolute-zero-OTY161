@@ -22,7 +22,17 @@ from fireline.agents.dispatch import (
     NearestFeasibleDispatchPolicy,
 )
 from fireline.agents.events import AgentEvent, AgentEventType
-from fireline.agents.movement import advance_agent_movement, validate_route_continuity
+from fireline.agents.logistics import LogisticsRuntimeManager
+from fireline.agents.movement import (
+    UnitTravelState,
+    advance_agent_movement,
+    build_unit_travel_state,
+    validate_route_continuity,
+)
+from fireline.agents.resource_physics import (
+    compute_fatigue_productivity_multiplier,
+    update_resource_fatigue_and_recovery,
+)
 from fireline.agents.suppression import (
     DEFAULT_BASE_EFFORT_THRESHOLD_UNITS,
     SuppressionConfig,
@@ -30,7 +40,13 @@ from fireline.agents.suppression import (
 )
 from fireline.agents.traversability import TraversabilityPolicy, build_traversability_grid
 from fireline.contracts.dataset import FirelineDataset
-from fireline.contracts.units import UnitSpec, UnitStatus
+from fireline.contracts.units import (
+    OperationalResourcePackage,
+    ResourceLifecycleState,
+    UnitSpec,
+    UnitStatus,
+    unit_status_to_lifecycle_state,
+)
 from fireline.simulation.state import CellState, SimulationState
 
 _EPS = 1e-9
@@ -44,6 +60,13 @@ class AgentSystemConfig:
     dispatch: DispatchConfig = field(default_factory=DispatchConfig)
     suppression: SuppressionConfig = field(default_factory=SuppressionConfig)
     allow_same_cell_occupancy: bool = False
+    phase10_enabled: bool = False
+    enable_fatigue_tracking: bool = False
+    fatigue_per_600s_work: float = 0.020
+    fatigue_per_600s_travel: float = 0.010
+    fatigue_threshold_fraction: float = 0.85
+    fatigue_recovery_clearance_fraction: float = 0.25
+    work_rest_ratio: float = 2.0
 
 
 @dataclass(frozen=True)
@@ -107,12 +130,17 @@ class MultiAgentController:
             "targets_suppressed_count",
             "_suppressed_cells_seen",
             "_units_in_cooldown_at_step_start",
+            "logistics_manager",
+            "fatigue_fractions",
+            "cumulative_work_minutes",
+            "cumulative_rest_minutes",
+            "travel_states",
         }
     )
 
     def __init__(
         self,
-        units: Sequence[UnitSpec],
+        units: Sequence[UnitSpec | OperationalResourcePackage],
         dataset: FirelineDataset,
         *,
         config: AgentSystemConfig | None = None,
@@ -128,12 +156,28 @@ class MultiAgentController:
             dataset.grid,
             allow_same_cell_occupancy=self.config.allow_same_cell_occupancy,
         )
-        self.suppression_effort: np.ndarray = np.zeros(dataset.grid.shape, dtype=np.float32)
+        self.suppression_effort: np.ndarray = np.zeros(dataset.grid.shape, dtype=np.float64)
         self.events: list[AgentEvent] = []
         self.total_capacity_consumed: float = 0.0
         self.targets_suppressed_count: int = 0
         self._suppressed_cells_seen: set[tuple[int, int]] = set()
         self._units_in_cooldown_at_step_start: set[str] = set()
+        self.logistics_manager: LogisticsRuntimeManager | None = (
+            LogisticsRuntimeManager(
+                dataset.logistics,
+                dataset,
+                self.states,
+                traversability_policy=self.config.traversability,
+            )
+            if getattr(dataset, "logistics", None) is not None
+            else None
+        )
+        self.fatigue_fractions: dict[str, float] = {}
+        self.cumulative_work_minutes: dict[str, float] = {}
+        self.cumulative_rest_minutes: dict[str, float] = {}
+        self.travel_states: dict[str, UnitTravelState] = {}
+        for uid in sorted(self.states):
+            self._init_phase10_unit_tracking(uid, self.states[uid])
 
         # Units initialized directly as UNAVAILABLE are logged explicitly at t=0.
         for uid in sorted(self.states):
@@ -188,6 +232,7 @@ class MultiAgentController:
         **kwargs: Any,
     ) -> AgentRuntimeState:
         validate_agent_transition(unit.unit_id, unit.status, new_status)
+        kwargs.setdefault("lifecycle_state", unit_status_to_lifecycle_state(new_status))
         return replace(unit, status=new_status, **kwargs)
 
     def _release_target(
@@ -205,6 +250,45 @@ class MultiAgentController:
         prev = unit.status
 
         if unit.remaining_capacity_units <= _EPS:
+            prof = getattr(unit.spec, "resource_profile", None)
+            refill_ok = bool(prof is not None and prof.capabilities.refill_compatible is True)
+            has_water_aps = bool(
+                self.logistics_manager is not None
+                and self.logistics_manager.network.water_access_points
+            )
+            if (
+                self.config.phase10_enabled
+                and refill_ok
+                and has_water_aps
+                and unit.water_tank_capacity_litres is not None
+            ):
+                nxt = self._transition_unit(
+                    unit,
+                    UnitStatus.AVAILABLE,
+                    remaining_capacity_units=0.0,
+                    remaining_water_litres=0.0,
+                    remaining_cooldown_minutes=0.0,
+                    assigned_target=None,
+                    planned_route=None,
+                    route_leg_index=0,
+                    leg_progress_m=0.0,
+                    mission_effort_applied_units=0.0,
+                )
+                new_events.append(
+                    self._emit(
+                        AgentEventType.ASSIGNMENT_CANCELLED,
+                        step=step,
+                        elapsed_minutes=elapsed_minutes,
+                        unit_id=unit.unit_id,
+                        prev_status=prev,
+                        new_status=UnitStatus.AVAILABLE,
+                        position=nxt.position,
+                        target_cell=tgt_cell,
+                        engagement_cell=eng_cell,
+                        reason="WATER_TANK_EMPTY_REQUIRES_REFILL",
+                    )
+                )
+                return nxt
             nxt = self._transition_unit(
                 unit,
                 UnitStatus.UNAVAILABLE,
@@ -313,6 +397,61 @@ class MultiAgentController:
         )
         return nxt
 
+    def _init_phase10_unit_tracking(self, uid: str, state: AgentRuntimeState) -> None:
+        prof = getattr(state.spec, "resource_profile", None)
+        init_fat = 0.0
+        if prof is not None and prof.crew is not None and prof.crew.personnel:
+            init_fat = float(
+                max(
+                    (float(p.fatigue_fraction) if p.fatigue_fraction is not None else 0.0)
+                    for p in prof.crew.personnel
+                )
+            )
+        self.fatigue_fractions.setdefault(uid, max(0.0, min(1.0, init_fat)))
+        self.cumulative_work_minutes.setdefault(uid, 0.0)
+        self.cumulative_rest_minutes.setdefault(uid, 0.0)
+
+    def add_dynamic_unit(
+        self,
+        unit: UnitSpec | OperationalResourcePackage,
+        *,
+        step: int = 0,
+        elapsed_minutes: float = 0.0,
+    ) -> AgentRuntimeState:
+        """Dynamically add a new unit to the active controller roster (Phase 10)."""
+        if not self.suppression_effort.flags.writeable:
+            raise RuntimeError(
+                "Cannot add dynamic unit to a frozen MultiAgentController snapshot; call clone() first."
+            )
+        new_states = initialize_agent_states(
+            [unit],
+            self.dataset.grid,
+            allow_same_cell_occupancy=self.config.allow_same_cell_occupancy,
+        )
+        uid, u_state = next(iter(new_states.items()))
+        if uid in self.states:
+            raise ValueError(f"Dynamic unit {uid!r} already exists in controller roster.")
+        if not self.config.allow_same_cell_occupancy:
+            occupied = {other.position for other in self.states.values()}
+            if u_state.position in occupied:
+                raise ValueError(
+                    f"Dynamic unit {uid!r} position {u_state.position} conflicts with existing unit."
+                )
+        self.states[uid] = u_state
+        self._init_phase10_unit_tracking(uid, u_state)
+        if self.logistics_manager is not None:
+            self.logistics_manager.sync_incident_states(self.states)
+        self._emit(
+            AgentEventType.POSITION_UPDATED,
+            step=int(step),
+            elapsed_minutes=float(elapsed_minutes),
+            unit_id=uid,
+            new_status=u_state.status,
+            position=u_state.position,
+            reason="DYNAMIC_UNIT_ADDED",
+        )
+        return u_state
+
     def unit_snapshots(self) -> tuple[dict[str, Any], ...]:
         return tuple(self.states[uid].to_snapshot_dict() for uid in sorted(self.states))
 
@@ -375,7 +514,7 @@ class MultiAgentController:
         states_dict = {uid: self.states[uid] for uid in sorted(self.states)}
         cloned.states = MappingProxyType(states_dict) if freeze_buffers else states_dict  # type: ignore[assignment]
 
-        eff = np.array(self.suppression_effort, dtype=np.float32, copy=True)
+        eff = np.array(self.suppression_effort, dtype=np.float64, copy=True)
         if freeze_buffers:
             eff.setflags(write=False)
         cloned.suppression_effort = eff
@@ -399,6 +538,22 @@ class MultiAgentController:
             if freeze_buffers
             else set(self._units_in_cooldown_at_step_start)
         )
+        cloned.logistics_manager = (
+            self.logistics_manager.clone(
+                freeze_buffers=freeze_buffers,
+                retain_history=retain_history,
+            )
+            if self.logistics_manager is not None
+            else None
+        )
+        fat_copy = dict(sorted(self.fatigue_fractions.items()))
+        work_copy = dict(sorted(self.cumulative_work_minutes.items()))
+        rest_copy = dict(sorted(self.cumulative_rest_minutes.items()))
+        tv_copy = dict(sorted(self.travel_states.items()))
+        cloned.fatigue_fractions = MappingProxyType(fat_copy) if freeze_buffers else fat_copy  # type: ignore[assignment]
+        cloned.cumulative_work_minutes = MappingProxyType(work_copy) if freeze_buffers else work_copy  # type: ignore[assignment]
+        cloned.cumulative_rest_minutes = MappingProxyType(rest_copy) if freeze_buffers else rest_copy  # type: ignore[assignment]
+        cloned.travel_states = MappingProxyType(tv_copy) if freeze_buffers else tv_copy  # type: ignore[assignment]
         return cloned
 
     def _validate_forced_dispatch_plan(
@@ -410,7 +565,10 @@ class MultiAgentController:
     ) -> None:
         """Strictly validate forced Stage-1 dispatch against all policy and route constraints."""
         dcfg = self.config.dispatch
-        max_per_target = dcfg.max_units_per_target if dcfg.allow_multi_unit_same_target else 1
+        if self.config.phase10_enabled:
+            max_per_target = max(dcfg.max_units_per_target, 4)
+        else:
+            max_per_target = dcfg.max_units_per_target if dcfg.allow_multi_unit_same_target else 1
 
         seen_units: set[str] = set()
         target_claims: dict[tuple[int, int], int] = {}
@@ -663,12 +821,48 @@ class MultiAgentController:
             pre_dispatch_events=tuple(new_events),
         )
 
+    def apply_logistics_plan(
+        self,
+        logistics_plan: Any,
+        *,
+        sim_state: SimulationState,
+        step: int,
+        elapsed_minutes: float,
+    ) -> None:
+        """Apply bounded cancellations, depot mobilisations, and water refills on mutable controller."""
+        if self.logistics_manager is None or logistics_plan is None:
+            return
+        self.logistics_manager.sync_incident_states(self.states)
+        for rid in getattr(logistics_plan, "cancellations", ()):
+            self.logistics_manager.cancel_mobilisation(
+                rid, step=step, elapsed_minutes=elapsed_minutes
+            )
+        for mob in getattr(logistics_plan, "mobilisations", ()):
+            self.logistics_manager.request_mobilisation(
+                mob.resource_id,
+                mob.destination_cell,
+                sim_state=sim_state,
+                step=step,
+                elapsed_minutes=elapsed_minutes,
+                incident_states=self.states,
+            )
+        for rf in getattr(logistics_plan, "refills", ()):
+            self.logistics_manager.request_water_refill(
+                rf.resource_id,
+                sim_state=sim_state,
+                incident_states=self.states,
+                step=step,
+                elapsed_minutes=elapsed_minutes,
+                access_id=rf.access_id,
+            )
+
     def execute_post_prepare_pre_spread(
         self,
         sim_state: SimulationState,
         prepared: PreparedPreDispatch,
         *,
         forced_dispatch_plan: DispatchPlan | None = None,
+        forced_logistics_plan: Any | None = None,
         include_prepared_events: bool = True,
     ) -> PreSpreadAgentOutcome:
         """Execute Stage-1 dispatch through Stage-4 suppression after bookkeeping."""
@@ -682,6 +876,13 @@ class MultiAgentController:
         elapsed_start = prepared.elapsed_start
         dt_minutes = prepared.dt_minutes
         elapsed_end = elapsed_start + dt_minutes
+        if forced_logistics_plan is not None:
+            self.apply_logistics_plan(
+                forced_logistics_plan,
+                sim_state=sim_state,
+                step=step,
+                elapsed_minutes=elapsed_start,
+            )
         new_events: list[AgentEvent] = (
             [thaw_event(ev) for ev in prepared.pre_dispatch_events]
             if include_prepared_events
@@ -795,8 +996,11 @@ class MultiAgentController:
                 continue
             if u.status not in (UnitStatus.DISPATCHED, UnitStatus.MOVING):
                 continue
+            if u.assigned_target is None:
+                # Logistics-managed travel (e.g. IN_TRANSIT_TO_WATER) advances in step_post_spread.
+                continue
 
-            assert u.assigned_target is not None and u.planned_route is not None
+            assert u.planned_route is not None
             if u.status == UnitStatus.DISPATCHED:
                 prev = u.status
                 u = self._transition_unit(u, UnitStatus.MOVING)
@@ -839,8 +1043,23 @@ class MultiAgentController:
                 traversability=trav,
                 occupied_cells=other_occupied,
                 allow_same_cell_occupancy=self.config.allow_same_cell_occupancy,
+                use_traversability_multipliers=(
+                    self.config.traversability.enable_terrain_cost_multipliers
+                    if self.config.phase10_enabled or self.config.traversability.enable_terrain_cost_multipliers
+                    else False
+                ),
             )
             self.states[uid] = move_out.agent
+            if self.config.phase10_enabled:
+                self.travel_states[uid] = build_unit_travel_state(
+                    move_out.agent,
+                    current_step=step,
+                    elapsed_minutes=elapsed_end,
+                    step_minutes=dt_minutes,
+                    traversability=trav,
+                    actual_arrival_step=(step + 1 if move_out.arrived else None),
+                    actual_arrival_minutes=move_out.arrival_time_minutes,
+                )
 
             if move_out.distance_moved_m > 0.0:
                 new_events.append(
@@ -973,24 +1192,58 @@ class MultiAgentController:
             )
             cur_e = float(self.suppression_effort[fr, fcol])
             burnout_t = burnout_map.get(fc)
+            contributors = by_target[fc]
+            if self.config.phase10_enabled and self.config.enable_fatigue_tracking:
+                scaled_contributors: list[tuple[AgentRuntimeState, float]] = []
+                for u_c, act_t in contributors:
+                    fat_f = float(self.fatigue_fractions.get(u_c.unit_id, 0.0))
+                    fat_mult = compute_fatigue_productivity_multiplier(
+                        fat_f,
+                        threshold_fraction=self.config.fatigue_threshold_fraction,
+                    )
+                    if fat_mult > 0.0 and fat_mult < 1.0 - _EPS:
+                        scaled_contributors.append(
+                            (replace(u_c, suppression_effectiveness=u_c.suppression_effectiveness * fat_mult), act_t)
+                        )
+                    else:
+                        scaled_contributors.append((u_c, act_t))
+                contributors = scaled_contributors
             outcomes, final_effort, is_suppressed, t_done = resolve_cell_suppression_interval(
-                by_target[fc],
+                contributors,
                 current_cell_effort_units=cur_e,
                 required_effort_units=req_e,
                 step=step,
                 interval_end_minutes=elapsed_end,
                 burnout_elapsed_minutes=burnout_t,
             )
-            self.suppression_effort[fr, fcol] = np.float32(final_effort)
+            self.suppression_effort[fr, fcol] = float(final_effort)
 
             for uid in sorted(outcomes):
                 u = self.states[uid]
                 assert u.assigned_target is not None
                 sup_out = outcomes[uid]
                 self.total_capacity_consumed += sup_out.capacity_consumed_units
+                next_water_rem = u.remaining_water_litres
+                prof = getattr(u.spec, "resource_profile", None)
+                lpu = (
+                    prof.capabilities.litres_per_suppression_unit
+                    if prof is not None
+                    else None
+                )
+                if (
+                    next_water_rem is not None
+                    and lpu is not None
+                    and sup_out.capacity_consumed_units > 0.0
+                ):
+                    next_water_rem = max(
+                        0.0,
+                        float(next_water_rem)
+                        - (float(sup_out.capacity_consumed_units) * float(lpu)),
+                    )
                 u_updated = replace(
                     u,
                     remaining_capacity_units=sup_out.new_remaining_capacity_units,
+                    remaining_water_litres=next_water_rem,
                     accumulated_suppression_effort_units=(
                         u.accumulated_suppression_effort_units + sup_out.effective_effort_units
                     ),
@@ -1092,7 +1345,15 @@ class MultiAgentController:
             else:
                 for uid in sorted(outcomes):
                     u_now = self.states[uid]
-                    if u_now.remaining_capacity_units <= _EPS:
+                    prof_now = getattr(u_now.spec, "resource_profile", None)
+                    lpu_now = prof_now.capabilities.litres_per_suppression_unit if prof_now is not None else None
+                    water_empty = (
+                        self.config.phase10_enabled
+                        and lpu_now is not None
+                        and u_now.remaining_water_litres is not None
+                        and u_now.remaining_water_litres <= _EPS
+                    )
+                    if u_now.remaining_capacity_units <= _EPS or water_empty:
                         self.states[uid] = self._release_target(
                             u_now,
                             step=step,
@@ -1101,7 +1362,11 @@ class MultiAgentController:
                                 if (burnout_t is not None and burnout_t < elapsed_end)
                                 else elapsed_end
                             ),
-                            reason="CAPACITY_EXHAUSTED_INCOMPLETE_SUPPRESSION",
+                            reason=(
+                                "WATER_TANK_EMPTY_INCOMPLETE_SUPPRESSION"
+                                if water_empty and u_now.remaining_capacity_units > _EPS
+                                else "CAPACITY_EXHAUSTED_INCOMPLETE_SUPPRESSION"
+                            ),
                             enter_cooldown=False,
                             new_events=new_events,
                         )
@@ -1172,8 +1437,13 @@ class MultiAgentController:
                     )
                     continue
 
-            # Decrement cooldown strictly for units that were already in COOLDOWN at t_k.
-            if u.status == UnitStatus.COOLDOWN and uid in self._units_in_cooldown_at_step_start:
+            # Decrement cooldown strictly for units that were already in COOLDOWN at t_k
+            # (never auto-clearing explicit REFILLING or RECOVERING logistics holds).
+            if (
+                u.status == UnitStatus.COOLDOWN
+                and uid in self._units_in_cooldown_at_step_start
+                and u.lifecycle_state not in (ResourceLifecycleState.REFILLING, ResourceLifecycleState.RECOVERING)
+            ):
                 new_cd = max(0.0, u.remaining_cooldown_minutes - float(dt_minutes))
                 if new_cd <= _EPS:
                     u_avail = self._transition_unit(
@@ -1196,6 +1466,56 @@ class MultiAgentController:
                     )
                 else:
                     self.states[uid] = replace(u, remaining_cooldown_minutes=new_cd)
+
+        if self.logistics_manager is not None:
+            self.logistics_manager.sync_incident_states(self.states)
+            self.logistics_manager.step_advance(
+                incident_states=self.states,
+                sim_state=next_sim_state,
+                step=step,
+                elapsed_start=float(elapsed_end) - float(dt_minutes),
+                elapsed_end=float(elapsed_end),
+                dt_minutes=float(dt_minutes),
+            )
+            self.logistics_manager.sync_incident_states(self.states)
+            for uid in sorted(self.states):
+                if uid not in self.fatigue_fractions:
+                    self._init_phase10_unit_tracking(uid, self.states[uid])
+
+        if self.config.phase10_enabled and self.config.enable_fatigue_tracking:
+            elapsed_sec = float(dt_minutes) * 60.0
+            for uid in sorted(self.states):
+                u = self.states[uid]
+                self._init_phase10_unit_tracking(uid, u)
+                if u.status == UnitStatus.UNAVAILABLE:
+                    continue
+                if u.lifecycle_state == ResourceLifecycleState.REFILLING:
+                    act_kind = "REFILLING"
+                elif u.lifecycle_state == ResourceLifecycleState.RECOVERING:
+                    act_kind = "RECOVERING"
+                elif u.status == UnitStatus.COOLDOWN:
+                    act_kind = "COOLDOWN"
+                elif u.status == UnitStatus.SUPPRESSING:
+                    act_kind = "SUPPRESSING"
+                elif u.status in (UnitStatus.DISPATCHED, UnitStatus.MOVING):
+                    act_kind = "TRAVELLING"
+                else:
+                    act_kind = "IDLE"
+                fat_out = update_resource_fatigue_and_recovery(
+                    activity_kind=act_kind,
+                    elapsed_seconds=elapsed_sec,
+                    current_fatigue_fraction=self.fatigue_fractions[uid],
+                    cumulative_work_minutes=self.cumulative_work_minutes[uid],
+                    cumulative_rest_minutes=self.cumulative_rest_minutes[uid],
+                    work_rest_ratio=self.config.work_rest_ratio,
+                    fatigue_threshold_fraction=self.config.fatigue_threshold_fraction,
+                    recovery_clearance_fraction=self.config.fatigue_recovery_clearance_fraction,
+                    fatigue_per_600s_work=self.config.fatigue_per_600s_work,
+                    fatigue_per_600s_travel=self.config.fatigue_per_600s_travel,
+                )
+                self.fatigue_fractions[uid] = fat_out.new_fatigue_fraction
+                self.cumulative_work_minutes[uid] = fat_out.cumulative_work_minutes
+                self.cumulative_rest_minutes[uid] = fat_out.cumulative_rest_minutes
 
         return tuple(new_events)
 

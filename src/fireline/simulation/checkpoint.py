@@ -4,6 +4,7 @@ from __future__ import annotations
 import copy
 import hashlib
 from collections.abc import Mapping
+from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
 from enum import Enum
 from types import MappingProxyType
@@ -49,17 +50,58 @@ ASSET_EXPOSURE_UNAVAILABLE: str = "ASSET_EXPOSURE_DATA_UNAVAILABLE"
 ASSET_EXPOSURE_EVALUATED: str = "ASSET_EXPOSURE_EVALUATED"
 
 
+_PRIMITIVE_TYPES = (bool, int, float, str, bytes)
+
+
+def _is_deeply_immutable_value(val: Any) -> bool:
+    t = type(val)
+    if val is None or t in _PRIMITIVE_TYPES:
+        return True
+    if t is tuple or t is frozenset:
+        return all(_is_deeply_immutable_value(x) for x in val)
+    if t is MappingProxyType:
+        return all(_is_deeply_immutable_value(v) for v in val.values())
+    if isinstance(val, np.ndarray):
+        return not val.flags.writeable
+    return False
+
+
+def _is_flat_immutable_mapping(val: Any) -> bool:
+    if type(val) is not MappingProxyType:
+        return False
+    for v in val.values():
+        if not _is_deeply_immutable_value(v):
+            return False
+    return True
+
+
+@dataclass(frozen=True)
+class _VerifiedCheckpointSequences:
+    simulation_events: tuple[SimulationEvent, ...]
+    agent_events: tuple[Any, ...]
+    snapshots: tuple[SimulationSnapshot, ...]
+
+
+_VERIFIED_CHECKPOINT_SEQUENCES: ContextVar[_VerifiedCheckpointSequences | None] = ContextVar(
+    "_VERIFIED_CHECKPOINT_SEQUENCES", default=None
+)
+
+
 def freeze_nested(value: Any) -> Any:
     """Recursively freeze dicts, lists, sets, and ndarrays into read-only structures."""
+    if value is None or type(value) in _PRIMITIVE_TYPES:
+        return value
     if isinstance(value, np.ndarray):
+        if not value.flags.writeable:
+            return value
         arr = np.array(value, copy=True)
         arr.setflags(write=False)
         return arr
+    if _is_flat_immutable_mapping(value):
+        return value
     if isinstance(value, Mapping):
         return MappingProxyType({k: freeze_nested(v) for k, v in value.items()})
-    if isinstance(value, list):
-        return tuple(freeze_nested(v) for v in value)
-    if isinstance(value, tuple):
+    if isinstance(value, (list, tuple)):
         return tuple(freeze_nested(v) for v in value)
     if isinstance(value, (set, frozenset)):
         return frozenset(freeze_nested(v) for v in value)
@@ -68,6 +110,8 @@ def freeze_nested(value: Any) -> Any:
 
 def thaw_nested(value: Any) -> Any:
     """Convert frozen nested structures back into fresh mutable copies."""
+    if value is None or type(value) in _PRIMITIVE_TYPES:
+        return value
     if isinstance(value, np.ndarray):
         return np.array(value, copy=True)
     if isinstance(value, Mapping):
@@ -81,8 +125,11 @@ def thaw_nested(value: Any) -> Any:
 
 def freeze_event(event: Any) -> Any:
     """Return a copy of SimulationEvent/AgentEvent with deeply frozen metadata."""
+    meta = event.metadata
+    if _is_flat_immutable_mapping(meta):
+        return event
     cloned = replace(event)
-    object.__setattr__(cloned, "metadata", freeze_nested(event.metadata))
+    object.__setattr__(cloned, "metadata", freeze_nested(meta))
     return cloned
 
 
@@ -93,6 +140,13 @@ def thaw_event(event: Any) -> Any:
 
 def freeze_snapshot(snap: SimulationSnapshot) -> SimulationSnapshot:
     """Return a copy of SimulationSnapshot with read-only nested unit_snapshots."""
+    if (
+        isinstance(snap.cell_state, np.ndarray)
+        and snap.cell_state.dtype == np.uint8
+        and not snap.cell_state.flags.writeable
+        and all(_is_flat_immutable_mapping(u) for u in snap.unit_snapshots)
+    ):
+        return snap
     cloned = replace(snap)
     object.__setattr__(
         cloned,
@@ -122,6 +176,7 @@ def _derive_checkpoint_digest(
     ever_ignited_mask: np.ndarray,
     completed: bool,
     active_ignition_ids: tuple[str, ...],
+    logistics_digest: str = "",
 ) -> str:
     h = hashlib.sha256()
     h.update(f"{simulation_id}|{boundary.value}|{next_step_index}|{steps_executed}|".encode("utf-8"))
@@ -133,6 +188,8 @@ def _derive_checkpoint_digest(
     h.update(ever_ignited_mask.tobytes())
     if current_state.suppression_effort is not None:
         h.update(current_state.suppression_effort.tobytes())
+    if logistics_digest:
+        h.update(f"|LOG:{logistics_digest}".encode("utf-8"))
     return h.hexdigest()[:16]
 
 
@@ -184,6 +241,8 @@ class SimulationCheckpoint:
     current_consumed_mass_kg: float
     current_remaining_mass_kg: float
     checkpoint_digest: str = ""
+    weather_missing_report: Any | None = None
+    weather_resolution_summary: Mapping[str, Any] | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.boundary, CheckpointBoundary):
@@ -267,6 +326,12 @@ class SimulationCheckpoint:
             object.__setattr__(self, "scenario_spec", sc_copy)
 
         object.__setattr__(self, "scenario_overrides", freeze_nested(dict(self.scenario_overrides)))
+        if self.weather_resolution_summary is not None:
+            object.__setattr__(
+                self,
+                "weather_resolution_summary",
+                freeze_nested(dict(self.weather_resolution_summary)),
+            )
         object.__setattr__(self, "rng_state", freeze_nested(dict(self.rng_state)))
         object.__setattr__(self, "active_ignition_ids", tuple(self.active_ignition_ids))
         object.__setattr__(self, "resolved_ignition_records", tuple(self.resolved_ignition_records))
@@ -278,21 +343,25 @@ class SimulationCheckpoint:
                 for step_k, ev_list in sorted(self.pending_ignitions_by_step, key=lambda x: x[0])
             ),
         )
-        object.__setattr__(
-            self,
-            "simulation_events",
-            tuple(freeze_event(ev) for ev in self.simulation_events),
-        )
-        object.__setattr__(
-            self,
-            "agent_events",
-            tuple(freeze_event(ev) for ev in self.agent_events),
-        )
-        object.__setattr__(
-            self,
-            "snapshots",
-            tuple(freeze_snapshot(s) for s in self.snapshots),
-        )
+        verified = _VERIFIED_CHECKPOINT_SEQUENCES.get()
+        if verified is None or self.simulation_events is not verified.simulation_events:
+            object.__setattr__(
+                self,
+                "simulation_events",
+                tuple(freeze_event(ev) for ev in self.simulation_events),
+            )
+        if verified is None or self.agent_events is not verified.agent_events:
+            object.__setattr__(
+                self,
+                "agent_events",
+                tuple(freeze_event(ev) for ev in self.agent_events),
+            )
+        if verified is None or self.snapshots is not verified.snapshots:
+            object.__setattr__(
+                self,
+                "snapshots",
+                tuple(freeze_snapshot(s) for s in self.snapshots),
+            )
         if self.prepared_pre_dispatch is not None:
             frozen_prep_events = tuple(
                 freeze_event(ev) for ev in self.prepared_pre_dispatch.pre_dispatch_events
@@ -304,6 +373,12 @@ class SimulationCheckpoint:
             )
 
         if not self.checkpoint_digest:
+            log_mgr = (
+                getattr(self.controller_snapshot, "logistics_manager", None)
+                if self.controller_snapshot is not None
+                else None
+            )
+            log_dig = log_mgr.digest() if log_mgr is not None else ""
             digest = _derive_checkpoint_digest(
                 simulation_id=self.simulation_id,
                 boundary=self.boundary,
@@ -315,6 +390,7 @@ class SimulationCheckpoint:
                 ever_ignited_mask=ev_mask,
                 completed=self.completed,
                 active_ignition_ids=self.active_ignition_ids,
+                logistics_digest=log_dig,
             )
             object.__setattr__(self, "checkpoint_digest", digest)
 

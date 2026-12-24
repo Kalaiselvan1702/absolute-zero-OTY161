@@ -2,6 +2,10 @@
   "fireline_version": "0.6.0",
   "exported_at_utc": "2026-12-22T16:55:18.205120+00:00",
   "generator": "frontend/scripts/export_fixtures.py (read-only Python invocation)",
+  "fixture_status": "LEGACY_EXPERIMENTAL_SNAPSHOT",
+  "calibration_status": "UNCALIBRATED",
+  "protected_region_vuln_exposure": "UNAVAILABLE",
+  "legacy_note": "Archived v0.6.0 pre-API static fixture manifest retained for offline reproducibility. Outputs are experimental/uncalibrated; live simulation, Phase 7.3 rolling-horizon planning, and authoritative disclosures are served by the Python HTTP backend.",
   "dataset_status": "SYNTHETIC_DEVELOPMENT_DATASET",
   "grid_shape": [
     64,
@@ -15,7 +19,7 @@
     "No calibrated Ooty/Nilgiris wildfire accuracy claim.",
     "No operational field-readiness or certification claim (operational_certification = False).",
     "No global multi-step optimality claim (Phase 7.2 evaluates bounded first-step candidates).",
-    "Phase 7.3 rolling-horizon optimization is NOT implemented.",
+    "Historical v0.6.0 static snapshots do NOT include Phase 7.3 rolling-horizon optimization (served by live Python backend).",
     "Heuristic ignition risk (0\u2013100) is NOT a calibrated probability.",
     "Asset exposure is honestly UNAVAILABLE (never zeroed); fuel mass is informational only.",
     "No lives-saved or monetary damage-prevented claims."

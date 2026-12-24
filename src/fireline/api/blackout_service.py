@@ -149,10 +149,17 @@ def _extract_terrain_elevation_slope(
             fv *= _FEET_TO_M
         elev_grid[int(rec.row), int(rec.col)] = fv
 
-    # Compute finite-difference slope on valid elevation grid (100m spacing)
-    filled = np.where(np.isfinite(elev_grid), elev_grid, np.nanmedian(elev_grid) if np.isfinite(elev_grid).any() else 0.0)
+    # Compute finite-difference slope on valid elevation grid (100m spacing),
+    # masking slope back to NaN wherever raw elevation was missing.
+    raw_elev_valid = np.isfinite(elev_grid)
+    filled = np.where(
+        raw_elev_valid,
+        elev_grid,
+        np.nanmedian(elev_grid) if raw_elev_valid.any() else 0.0,
+    )
     dy, dx = np.gradient(filled, 100.0)
     slope_grid = np.degrees(np.arctan(np.sqrt(dx * dx + dy * dy)))
+    slope_grid = np.where(raw_elev_valid, slope_grid, np.nan)
     elev_out = [round(float(v), 1) if math.isfinite(v) else None for v in elev_grid.ravel().tolist()]
     slope_out = [round(float(v), 1) if math.isfinite(v) else None for v in slope_grid.ravel().tolist()]
     return elev_out, slope_out
@@ -514,6 +521,8 @@ class BlackoutLiveService:
             "is_blind_scenario": sid.startswith("BLIND"),
             "readiness_status": self._chosen_readiness,
             "current_state_readiness": self._current_state_readiness,
+            "calibration_status": "UNCALIBRATED",
+            "protected_region_vuln_exposure": "UNAVAILABLE",
             "model_version": self._frozen_pipeline.model_version,
             "pipeline_sha256": self._frozen_pipeline.pipeline_sha256,
             "replay_provenance_id": str(sl["replay_provenance_id"].iloc[0]),

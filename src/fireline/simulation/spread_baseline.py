@@ -2,8 +2,11 @@
 
 Software baseline formulation:
     Let B_t(r, c) = 1 if current_state.cell_state[r, c] == CellState.BURNING else 0.
-    For each grid cell (r, c), let k(r, c) be the count of burning cells among its
-    8 Moore neighbours (constant-zero boundary padding outside the grid).
+    For each grid cell (r, c), let k(r, c) be the count of reachable burning cells
+    among its 8 Moore neighbours (constant-zero boundary padding outside the grid),
+    with diagonal (r +/- 1, c +/- 1) neighbours blocked whenever either intervening
+    orthogonal cell is CellState.NON_BURNABLE (preventing diagonal bypass across
+    water or other non-burnable barriers).
 
     With configured per-neighbour, per-step transmission probability p in [0, 1]:
         P(propose ignition at (r, c)) = 1 - (1 - p)^k(r, c)   if eligible else 0
@@ -24,18 +27,20 @@ from __future__ import annotations
 import math
 
 import numpy as np
-from scipy.ndimage import convolve
 
+from fireline.contracts.grid import diagonal_corner_clearance_slice
 from fireline.simulation.spread_base import SpreadEnvironment, SpreadProposal
 from fireline.simulation.state import CellState, SimulationState
 
-_MOORE_KERNEL = np.array(
-    [
-        [1, 1, 1],
-        [1, 0, 1],
-        [1, 1, 1],
-    ],
-    dtype=np.uint8,
+_MOORE_OFFSETS: tuple[tuple[int, int], ...] = (
+    (-1, 0),
+    (-1, 1),
+    (0, 1),
+    (1, 1),
+    (1, 0),
+    (1, -1),
+    (0, -1),
+    (-1, -1),
 )
 
 
@@ -95,25 +100,42 @@ class StochasticNeighborBaselineSpread:
                 },
             )
 
+        rows, cols = current_state.shape
+        surface_passable = current_state.cell_state != int(CellState.NON_BURNABLE)
         cutoff_map = environment.suppression_cutoff_minutes
         if cutoff_map is None:
-            neighbor_counts = convolve(
-                burning_bool.astype(np.uint8), _MOORE_KERNEL, mode="constant", cval=0
-            )
-            eff_counts = neighbor_counts.astype(np.float64)
-            candidates = eligible & (neighbor_counts > 0)
+            src_weights = burning_bool
+            eff_counts = np.zeros((rows, cols), dtype=np.float64)
         else:
             dt = float(environment.grid.step_minutes)
             t_start = float(environment.elapsed_minutes)
-            active_frac = np.where(
+            src_weights = np.where(
                 burning_bool,
                 np.clip((cutoff_map - t_start) / dt, 0.0, 1.0),
                 0.0,
             )
-            eff_counts = convolve(
-                active_frac, _MOORE_KERNEL.astype(np.float64), mode="constant", cval=0.0
+            eff_counts = np.zeros((rows, cols), dtype=np.float64)
+
+        for dr, dc in _MOORE_OFFSETS:
+            r_src_s = max(0, -dr)
+            r_src_e = rows - max(0, dr)
+            c_src_s = max(0, -dc)
+            c_src_e = cols - max(0, dc)
+            r_dst_s = max(0, dr)
+            r_dst_e = rows - max(0, -dr)
+            c_dst_s = max(0, dc)
+            c_dst_e = cols - max(0, -dc)
+
+            src_slice = src_weights[r_src_s:r_src_e, c_src_s:c_src_e]
+            corner_ok = diagonal_corner_clearance_slice(
+                surface_passable, dr, dc, require_both_orthogonal=True
             )
-            candidates = eligible & (eff_counts > 1e-12)
+            if corner_ok is None:
+                eff_counts[r_dst_s:r_dst_e, c_dst_s:c_dst_e] += src_slice
+            else:
+                eff_counts[r_dst_s:r_dst_e, c_dst_s:c_dst_e] += np.where(corner_ok, src_slice, 0.0)
+
+        candidates = eligible & (eff_counts > (0.0 if cutoff_map is None else 1e-12))
 
         p = self.spread_probability_per_step
         if p == 1.0:

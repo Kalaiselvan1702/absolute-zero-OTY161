@@ -11,8 +11,9 @@ import {
   X,
 } from 'lucide-react';
 import { useCommand } from '../../state/CommandContext';
-import type { ManifestScenarioEntry } from '../../types/fireline';
+import type { ManifestScenarioEntry, PolicyMode } from '../../types/fireline';
 import { formatMinutes, getProvenanceSummary } from '../../utils/format';
+import { PolicySwitcherBar } from '../shared/HcmapcOperationalPanels';
 
 interface ScenarioPickerModalProps {
   open: boolean;
@@ -28,18 +29,24 @@ export function ScenarioPickerModal({ open, onClose }: ScenarioPickerModalProps)
     manifest,
     selectedScenarioId,
     dataMode,
+    policyMode,
+    useSyntheticReserves,
     selectScenario,
     selectDataMode,
     setActiveView,
     scenarioLoading,
   } = useCommand();
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [draftPolicy, setDraftPolicy] = useState<PolicyMode>(policyMode);
+  const [draftSynthReserves, setDraftSynthReserves] = useState<boolean>(useSyntheticReserves);
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
   const prevFocusRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     if (!open) return;
+    setDraftPolicy(policyMode === 'cooperative_predictive' ? 'hcmapc' : policyMode);
+    setDraftSynthReserves(useSyntheticReserves);
     prevFocusRef.current =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
 
@@ -91,16 +98,19 @@ export function ScenarioPickerModal({ open, onClose }: ScenarioPickerModalProps)
       window.removeEventListener('keydown', onKeyDown, true);
       prevFocusRef.current?.focus?.();
     };
-  }, [open, onClose]);
+  }, [open, onClose, policyMode, useSyntheticReserves]);
 
   if (!open || !manifest) return null;
 
   const stepMinutes = manifest.step_minutes ?? 10;
 
-  const handleStart = (id: string) => {
+  const handleStart = (id: string, isRealTerrain: boolean) => {
     onClose();
     setActiveView('twin');
-    void selectScenario(id);
+    void selectScenario(id, {
+      policyMode: draftPolicy,
+      useSyntheticReserves: isRealTerrain ? false : draftSynthReserves,
+    });
   };
 
   const handleOpenStaticContext = () => {
@@ -148,6 +158,30 @@ export function ScenarioPickerModal({ open, onClose }: ScenarioPickerModalProps)
 
         {/* 4 Curated Scenario Cards */}
         <div className="flex-1 space-y-3 overflow-y-auto p-4">
+          <div className="rounded-xl border border-border-subtle bg-card p-3">
+            <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11.5px] font-semibold text-text-primary">
+                Dispatch Policy &amp; Reserve Options
+              </span>
+              <span className="text-[11px] text-text-muted">
+                Applied when starting any scenario below
+              </span>
+            </div>
+            <PolicySwitcherBar
+              policyMode={draftPolicy}
+              onSelectPolicy={setDraftPolicy}
+              useSyntheticReserves={draftSynthReserves}
+              onToggleSyntheticReserves={setDraftSynthReserves}
+              isRealTerrain={false}
+              disabled={scenarioLoading}
+            />
+            {draftPolicy === 'hcmapc' && (
+              <p className="mt-1.5 text-[11px] text-text-muted">
+                Note: Synthetic Reserves are automatically marked UNAVAILABLE on Real Ooty scenarios.
+              </p>
+            )}
+          </div>
+
           <div className="grid gap-3 md:grid-cols-2">
             {manifest.scenarios.map((s) => {
               const isActive =
@@ -171,7 +205,6 @@ export function ScenarioPickerModal({ open, onClose }: ScenarioPickerModalProps)
                   <div className="mb-2 flex flex-wrap items-center justify-between gap-1.5">
                     <span
                       className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[10px] font-semibold tracking-[0.03em] uppercase ${prov.badgeClasses}`}
-                      title={`${prov.headline} — ${prov.secondary}. ${prov.explanation}`}
                     >
                       {prov.shortLabel}
                     </span>
@@ -272,7 +305,7 @@ export function ScenarioPickerModal({ open, onClose }: ScenarioPickerModalProps)
                     <button
                       type="button"
                       disabled={scenarioLoading}
-                      onClick={() => handleStart(s.scenario_id)}
+                      onClick={() => handleStart(s.scenario_id, isRealTerrain)}
                       className={`flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-[13px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
                         isActive
                           ? 'border border-border-strong bg-elevated text-text-primary hover:border-accent/60'

@@ -1,0 +1,2587 @@
+{
+  "pass_a_wall_clock": {
+    "H72": {
+      "horizon_steps": 72,
+      "reps": 3,
+      "rh_wind_triggered_ms": {
+        "median": 5445.25,
+        "min": 5386.31,
+        "max": 5932.33,
+        "samples": [
+          5386.31,
+          5932.33,
+          5445.25
+        ]
+      },
+      "rh_adaptive_ms": {
+        "median": 3992.86,
+        "min": 3939.92,
+        "max": 4084.03,
+        "samples": [
+          4084.03,
+          3939.92,
+          3992.86
+        ]
+      },
+      "session_rolling_horizon_ms": {
+        "median": 4645.91,
+        "min": 4027.3,
+        "max": 5291.47
+      },
+      "frame_serialization_ms": {
+        "median": 3.25,
+        "min": 3.06,
+        "max": 3.86
+      },
+      "counts": {
+        "final_step": 72,
+        "simulation_events": 1180,
+        "agent_events": 1265,
+        "snapshots": 73,
+        "adaptive_final_step": 72,
+        "adaptive_sim_events": 1182,
+        "adaptive_agent_events": 1166,
+        "checkpoint_digest": "8e26ad356c49205f"
+      }
+    },
+    "H120": {
+      "horizon_steps": 120,
+      "reps": 3,
+      "rh_wind_triggered_ms": {
+        "median": 9819.33,
+        "min": 9747.85,
+        "max": 10013.53,
+        "samples": [
+          9747.85,
+          10013.53,
+          9819.33
+        ]
+      },
+      "rh_adaptive_ms": {
+        "median": 8185.24,
+        "min": 7374.09,
+        "max": 10559.55,
+        "samples": [
+          10559.55,
+          8185.24,
+          7374.09
+        ]
+      },
+      "session_rolling_horizon_ms": {
+        "median": 7015.09,
+        "min": 6673.53,
+        "max": 7425.37
+      },
+      "frame_serialization_ms": {
+        "median": 4.58,
+        "min": 4.09,
+        "max": 4.76
+      },
+      "counts": {
+        "final_step": 120,
+        "simulation_events": 1946,
+        "agent_events": 2054,
+        "snapshots": 121,
+        "adaptive_final_step": 120,
+        "adaptive_sim_events": 1948,
+        "adaptive_agent_events": 1775,
+        "checkpoint_digest": "fe6d670b659ed8a3"
+      }
+    },
+    "H144": {
+      "horizon_steps": 144,
+      "reps": 3,
+      "rh_wind_triggered_ms": {
+        "median": 14716.87,
+        "min": 14520.34,
+        "max": 17924.92,
+        "samples": [
+          17924.92,
+          14716.87,
+          14520.34
+        ]
+      },
+      "rh_adaptive_ms": {
+        "median": 12458.7,
+        "min": 11092.32,
+        "max": 12944.67,
+        "samples": [
+          12944.67,
+          11092.32,
+          12458.7
+        ]
+      },
+      "session_rolling_horizon_ms": {
+        "median": 11213.03,
+        "min": 9957.05,
+        "max": 12872.51
+      },
+      "frame_serialization_ms": {
+        "median": 9.12,
+        "min": 5.46,
+        "max": 10.32
+      },
+      "counts": {
+        "final_step": 144,
+        "simulation_events": 2525,
+        "agent_events": 2652,
+        "snapshots": 145,
+        "adaptive_final_step": 144,
+        "adaptive_sim_events": 2527,
+        "adaptive_agent_events": 2056,
+        "checkpoint_digest": "3f393b7c987ce592"
+      }
+    }
+  },
+  "pass_b_cprofile": {
+    "H144_WindTriggered_RH": {
+      "top_cumulative": [
+        {
+          "func": "profile_h144.py:370:<lambda>",
+          "ncalls": 1,
+          "prim_calls": 1,
+          "tottime_ms": 0.0,
+          "cumtime_ms": 26400.15
+        },
+        {
+          "func": "profile_h144.py:176:_run_rh",
+          "ncalls": 1,
+          "prim_calls": 1,
+          "tottime_ms": 0.03,
+          "cumtime_ms": 26400.15
+        },
+        {
+          "func": "horizon.py:654:run_operational_horizon",
+          "ncalls": 1,
+          "prim_calls": 1,
+          "tottime_ms": 0.97,
+          "cumtime_ms": 26400.01
+        },
+        {
+          "func": "rolling_horizon.py:788:run_rolling_horizon",
+          "ncalls": 1,
+          "prim_calls": 1,
+          "tottime_ms": 64.79,
+          "cumtime_ms": 26392.48
+        },
+        {
+          "func": "pathfinding.py:463:compute_single_source_routes",
+          "ncalls": 857,
+          "prim_calls": 857,
+          "tottime_ms": 9254.39,
+          "cumtime_ms": 18011.56
+        },
+        {
+          "func": "resource_demand.py:746:estimate_incident_resource_demand",
+          "ncalls": 132,
+          "prim_calls": 132,
+          "tottime_ms": 303.21,
+          "cumtime_ms": 10491.61
+        },
+        {
+          "func": "engine.py:356:_execute_single_interval",
+          "ncalls": 786,
+          "prim_calls": 786,
+          "tottime_ms": 59.17,
+          "cumtime_ms": 10283.38
+        },
+        {
+          "func": "controller.py:728:execute_post_prepare_pre_spread",
+          "ncalls": 786,
+          "prim_calls": 786,
+          "tottime_ms": 61.4,
+          "cumtime_ms": 8212.79
+        },
+        {
+          "func": "engine.py:2422:advance_checkpoint_one_step",
+          "ncalls": 132,
+          "prim_calls": 132,
+          "tottime_ms": 6.85,
+          "cumtime_ms": 6380.03
+        },
+        {
+          "func": "dispatch.py:676:plan_dispatch",
+          "ncalls": 110,
+          "prim_calls": 110,
+          "tottime_ms": 171.87,
+          "cumtime_ms": 5448.03
+        },
+        {
+          "func": "evaluator.py:136:evaluate_candidates",
+          "ncalls": 21,
+          "prim_calls": 21,
+          "tottime_ms": 6.96,
+          "cumtime_ms": 4033.98
+        },
+        {
+          "func": "dispatch.py:129:plan_dispatch",
+          "ncalls": 252,
+          "prim_calls": 252,
+          "tottime_ms": 141.36,
+          "cumtime_ms": 3638.52
+        },
+        {
+          "func": "engine.py:1742:run_simulation_from_checkpoint",
+          "ncalls": 46,
+          "prim_calls": 46,
+          "tottime_ms": 10.1,
+          "cumtime_ms": 3525.87
+        },
+        {
+          "func": "controller.py:1207:step_pre_spread",
+          "ncalls": 586,
+          "prim_calls": 586,
+          "tottime_ms": 4.42,
+          "cumtime_ms": 2739.52
+        },
+        {
+          "func": "candidate_gen.py:380:generate_candidate_plans",
+          "ncalls": 22,
+          "prim_calls": 22,
+          "tottime_ms": 26.3,
+          "cumtime_ms": 2354.66
+        },
+        {
+          "func": "~:0:<method 'get' of 'dict' objects>",
+          "ncalls": 12310812,
+          "prim_calls": 12310812,
+          "tottime_ms": 2260.02,
+          "cumtime_ms": 2260.14
+        },
+        {
+          "func": "pathfinding.py:119:_reconstruct_route",
+          "ncalls": 42323,
+          "prim_calls": 42323,
+          "tottime_ms": 300.03,
+          "cumtime_ms": 2159.45
+        },
+        {
+          "func": "_identity.py:25:_feed_canonical",
+          "ncalls": 330274,
+          "prim_calls": 27961,
+          "tottime_ms": 829.06,
+          "cumtime_ms": 1673.73
+        },
+        {
+          "func": "contracts.py:131:__post_init__",
+          "ncalls": 42323,
+          "prim_calls": 42323,
+          "tottime_ms": 861.04,
+          "cumtime_ms": 1633.64
+        },
+        {
+          "func": "_identity.py:186:compute_full_checkpoint_state_digest",
+          "ncalls": 198,
+          "prim_calls": 198,
+          "tottime_ms": 8.46,
+          "cumtime_ms": 1567.0
+        }
+      ],
+      "top_tottime": [
+        {
+          "func": "pathfinding.py:463:compute_single_source_routes",
+          "ncalls": 857,
+          "prim_calls": 857,
+          "tottime_ms": 9254.39,
+          "cumtime_ms": 18011.56
+        },
+        {
+          "func": "~:0:<method 'get' of 'dict' objects>",
+          "ncalls": 12310812,
+          "prim_calls": 12310812,
+          "tottime_ms": 2260.02,
+          "cumtime_ms": 2260.14
+        },
+        {
+          "func": "pathfinding.py:223:_is_sid_path_better",
+          "ncalls": 1417250,
+          "prim_calls": 1417250,
+          "tottime_ms": 1525.87,
+          "cumtime_ms": 1525.87
+        },
+        {
+          "func": "~:0:<method 'append' of 'list' objects>",
+          "ncalls": 8122003,
+          "prim_calls": 8122003,
+          "tottime_ms": 1124.24,
+          "cumtime_ms": 1124.24
+        },
+        {
+          "func": "contracts.py:131:__post_init__",
+          "ncalls": 42323,
+          "prim_calls": 42323,
+          "tottime_ms": 861.04,
+          "cumtime_ms": 1633.64
+        },
+        {
+          "func": "spread_physics.py:1041:propose_spread",
+          "ncalls": 786,
+          "prim_calls": 786,
+          "tottime_ms": 841.43,
+          "cumtime_ms": 1490.99
+        },
+        {
+          "func": "_identity.py:25:_feed_canonical",
+          "ncalls": 330274,
+          "prim_calls": 27961,
+          "tottime_ms": 829.06,
+          "cumtime_ms": 1673.73
+        },
+        {
+          "func": "~:0:<built-in method _heapq.heappop>",
+          "ncalls": 2249700,
+          "prim_calls": 2249700,
+          "tottime_ms": 803.88,
+          "cumtime_ms": 803.88
+        },
+        {
+          "func": "~:0:<built-in method _heapq.heappush>",
+          "ncalls": 2301437,
+          "prim_calls": 2301437,
+          "tottime_ms": 348.73,
+          "cumtime_ms": 348.73
+        },
+        {
+          "func": "contracts.py:143:<genexpr>",
+          "ncalls": 1071817,
+          "prim_calls": 1071817,
+          "tottime_ms": 332.99,
+          "cumtime_ms": 332.99
+        },
+        {
+          "func": "~:0:<built-in method builtins.len>",
+          "ncalls": 2749261,
+          "prim_calls": 2748213,
+          "tottime_ms": 326.69,
+          "cumtime_ms": 327.1
+        },
+        {
+          "func": "~:0:<built-in method builtins.isinstance>",
+          "ncalls": 2110754,
+          "prim_calls": 2110514,
+          "tottime_ms": 320.47,
+          "cumtime_ms": 392.08
+        },
+        {
+          "func": "resource_demand.py:746:estimate_incident_resource_demand",
+          "ncalls": 132,
+          "prim_calls": 132,
+          "tottime_ms": 303.21,
+          "cumtime_ms": 10491.61
+        },
+        {
+          "func": "pathfinding.py:119:_reconstruct_route",
+          "ncalls": 42323,
+          "prim_calls": 42323,
+          "tottime_ms": 300.03,
+          "cumtime_ms": 2159.45
+        },
+        {
+          "func": "~:0:<method 'update' of '_hashlib.HASH' objects>",
+          "ncalls": 682004,
+          "prim_calls": 682004,
+          "tottime_ms": 267.58,
+          "cumtime_ms": 267.58
+        },
+        {
+          "func": "pathfinding.py:249:_extract_waypoints",
+          "ncalls": 42323,
+          "prim_calls": 42323,
+          "tottime_ms": 228.87,
+          "cumtime_ms": 356.12
+        },
+        {
+          "func": "spread_physics.py:883:_compute_step_ros_grid",
+          "ncalls": 786,
+          "prim_calls": 786,
+          "tottime_ms": 223.49,
+          "cumtime_ms": 394.04
+        },
+        {
+          "func": "targets.py:19:find_engagement_cells",
+          "ncalls": 19272,
+          "prim_calls": 19272,
+          "tottime_ms": 202.41,
+          "cumtime_ms": 615.38
+        },
+        {
+          "func": "dispatch.py:676:plan_dispatch",
+          "ncalls": 110,
+          "prim_calls": 110,
+          "tottime_ms": 171.87,
+          "cumtime_ms": 5448.03
+        },
+        {
+          "func": "contracts.py:144:<genexpr>",
+          "ncalls": 1029494,
+          "prim_calls": 1029494,
+          "tottime_ms": 143.91,
+          "cumtime_ms": 143.91
+        }
+      ],
+      "tracked_hotspots": {
+        "_replace": {
+          "ncalls": 15541,
+          "tottime_ms": 87.92,
+          "cumtime_ms": 207.97,
+          "sites": [
+            {
+              "func": "dataclasses.py:1599:_replace",
+              "ncalls": 15541,
+              "prim_calls": 15541,
+              "tottime_ms": 87.92,
+              "cumtime_ms": 207.97
+            }
+          ]
+        },
+        "replace": {
+          "ncalls": 16259,
+          "tottime_ms": 18.89,
+          "cumtime_ms": 243.1,
+          "sites": [
+            {
+              "func": "dataclasses.py:1580:replace",
+              "ncalls": 15541,
+              "prim_calls": 15541,
+              "tottime_ms": 17.7,
+              "cumtime_ms": 234.95
+            },
+            {
+              "func": "inspect.py:3121:replace",
+              "ncalls": 718,
+              "prim_calls": 718,
+              "tottime_ms": 1.19,
+              "cumtime_ms": 8.15
+            }
+          ]
+        },
+        "__post_init__": {
+          "ncalls": 69192,
+          "tottime_ms": 1015.52,
+          "cumtime_ms": 2080.67,
+          "sites": [
+            {
+              "func": "weather_continuity.py:451:__post_init__",
+              "ncalls": 2069,
+              "prim_calls": 2069,
+              "tottime_ms": 2.31,
+              "cumtime_ms": 2.58
+            },
+            {
+              "func": "resources.py:442:__post_init__",
+              "ncalls": 528,
+              "prim_calls": 528,
+              "tottime_ms": 2.52,
+              "cumtime_ms": 3.0
+            },
+            {
+              "func": "resources.py:810:__post_init__",
+              "ncalls": 132,
+              "prim_calls": 132,
+              "tottime_ms": 0.76,
+              "cumtime_ms": 1.4
+            },
+            {
+              "func": "weather_continuity.py:589:__post_init__",
+              "ncalls": 655,
+              "prim_calls": 655,
+              "tottime_ms": 23.71,
+              "cumtime_ms": 99.52
+            },
+            {
+              "func": "resources.py:587:__post_init__",
+              "ncalls": 528,
+              "prim_calls": 528,
+              "tottime_ms": 0.98,
+              "cumtime_ms": 1.35
+            },
+            {
+              "func": "contracts.py:175:__post_init__",
+              "ncalls": 67,
+              "prim_calls": 67,
+              "tottime_ms": 0.35,
+              "cumtime_ms": 0.62
+            },
+            {
+              "func": "contracts.py:377:__post_init__",
+              "ncalls": 46,
+              "prim_calls": 46,
+              "tottime_ms": 1.44,
+              "cumtime_ms": 3.9
+            },
+            {
+              "func": "horizon.py:88:__post_init__",
+              "ncalls": 1,
+              "prim_calls": 1,
+              "tottime_ms": 0.01,
+              "cumtime_ms": 0.01
+            },
+            {
+              "func": "contracts.py:2048:__post_init__",
+              "ncalls": 46,
+              "prim_calls": 46,
+              "tottime_ms": 0.06,
+              "cumtime_ms": 0.15
+            },
+            {
+              "func": "contracts.py:2789:__post_init__",
+              "ncalls": 46,
+              "prim_calls": 46,
+              "tottime_ms": 0.18,
+              "cumtime_ms": 44.21
+            },
+            {
+              "func": "checkpoint.py:477:__post_init__",
+              "ncalls": 46,
+              "prim_calls": 46,
+              "tottime_ms": 0.29,
+              "cumtime_ms": 0.55
+            },
+            {
+              "func": "spread_base.py:27:__post_init__",
+              "ncalls": 786,
+              "prim_calls": 786,
+              "tottime_ms": 4.59,
+              "cumtime_ms": 4.74
+            },
+            {
+              "func": "state.py:222:__post_init__",
+              "ncalls": 786,
+              "prim_calls": 786,
+              "tottime_ms": 32.16,
+              "cumtime_ms": 55.23
+            },
+            {
+              "func": "engine.py:273:__post_init__",
+              "ncalls": 1,
+              "prim_calls": 1,
+              "tottime_ms": 0.01,
+              "cumtime_ms": 0.02
+            },
+            {
+              "func": "events.py:48:__post_init__",
+              "ncalls": 14559,
+              "prim_calls": 14559,
+              "tottime_ms": 15.5,
+              "cumtime_ms": 17.29
+            },
+            {
+              "func": "traversability.py:57:__post_init__",
+              "ncalls": 797,
+              "prim_calls": 797,
+              "tottime_ms": 8.51,
+              "cumtime_ms": 10.98
+            },
+            {
+              "func": "contracts.py:131:__post_init__",
+              "ncalls": 42323,
+              "prim_calls": 42323,
+              "tottime_ms": 861.04,
+              "cumtime_ms": 1633.64
+            },
+            {
+              "func": "contracts.py:887:__post_init__",
+              "ncalls": 1,
+              "prim_calls": 1,
+              "tottime_ms": 0.02,
+              "cumtime_ms": 0.04
+            },
+            {
+              "func": "contracts.py:1939:__post_init__",
+              "ncalls": 1,
+              "prim_calls": 1,
+              "tottime_ms": 0.01,
+              "cumtime_ms": 0.01
+            },
+            {
+              "func": "scenarios.py:57:__post_init__",
+              "ncalls": 264,
+              "prim_calls": 264,
+              "tottime_ms": 0.54,
+              "cumtime_ms": 0.66
+            },
+            {
+              "func": "contracts.py:1042:__post_init__",
+              "ncalls": 22,
+              "prim_calls": 22,
+              "tottime_ms": 0.4,
+              "cumtime_ms": 1.37
+            },
+            {
+              "func": "contracts.py:1452:__post_init__",
+              "ncalls": 21,
+              "prim_calls": 21,
+              "tottime_ms": 0.37,
+              "cumtime_ms": 1.64
+            },
+            {
+              "func": "contracts.py:1260:__post_init__",
+              "ncalls": 21,
+              "prim_calls": 21,
+              "tottime_ms": 0.24,
+              "cumtime_ms": 0.41
+            },
+            {
+              "func": "contracts.py:2008:__post_init__",
+              "ncalls": 368,
+              "prim_calls": 368,
+              "tottime_ms": 2.21,
+              "cumtime_ms": 3.47
+            },
+            {
+              "func": "contracts.py:2091:__post_init__",
+              "ncalls": 46,
+              "prim_calls": 46,
+              "tottime_ms": 0.33,
+              "cumtime_ms": 0.87
+            },
+            {
+              "func": "events.py:86:__post_init__",
+              "ncalls": 409,
+              "prim_calls": 409,
+              "tottime_ms": 2.48,
+              "cumtime_ms": 4.94
+            },
+            {
+              "func": "contracts.py:1331:__post_init__",
+              "ncalls": 46,
+              "prim_calls": 46,
+              "tottime_ms": 0.12,
+              "cumtime_ms": 0.24
+            },
+            {
+              "func": "contracts.py:1145:__post_init__",
+              "ncalls": 22,
+              "prim_calls": 22,
+              "tottime_ms": 0.16,
+              "cumtime_ms": 0.3
+            },
+            {
+              "func": "spread_base.py:63:__post_init__",
+              "ncalls": 786,
+              "prim_calls": 786,
+              "tottime_ms": 11.42,
+              "cumtime_ms": 25.3
+            },
+            {
+              "func": "physics_params.py:509:__post_init__",
+              "ncalls": 861,
+              "prim_calls": 861,
+              "tottime_ms": 11.27,
+              "cumtime_ms": 14.73
+            },
+            {
+              "func": "contracts.py:953:__post_init__",
+              "ncalls": 62,
+              "prim_calls": 62,
+              "tottime_ms": 0.66,
+              "cumtime_ms": 2.14
+            },
+            {
+              "func": "checkpoint.py:247:__post_init__",
+              "ncalls": 396,
+              "prim_calls": 396,
+              "tottime_ms": 8.84,
+              "cumtime_ms": 59.24
+            },
+            {
+              "func": "contracts.py:1378:__post_init__",
+              "ncalls": 46,
+              "prim_calls": 46,
+              "tottime_ms": 0.51,
+              "cumtime_ms": 0.7
+            },
+            {
+              "func": "contracts.py:2304:__post_init__",
+              "ncalls": 150,
+              "prim_calls": 150,
+              "tottime_ms": 2.19,
+              "cumtime_ms": 7.23
+            },
+            {
+              "func": "contracts.py:2888:__post_init__",
+              "ncalls": 21,
+              "prim_calls": 21,
+              "tottime_ms": 2.56,
+              "cumtime_ms": 7.98
+            },
+            {
+              "func": "contracts.py:227:__post_init__",
+              "ncalls": 1085,
+              "prim_calls": 1085,
+              "tottime_ms": 7.61,
+              "cumtime_ms": 10.34
+            },
+            {
+              "func": "rolling_horizon.py:412:__post_init__",
+              "ncalls": 1,
+              "prim_calls": 1,
+              "tottime_ms": 0.09,
+              "cumtime_ms": 26.27
+            },
+            {
+              "func": "contracts.py:76:__post_init__",
+              "ncalls": 132,
+              "prim_calls": 132,
+              "tottime_ms": 0.21,
+              "cumtime_ms": 0.24
+            },
+            {
+              "func": "horizon.py:206:__post_init__",
+              "ncalls": 1,
+              "prim_calls": 1,
+              "tottime_ms": 0.02,
+              "cumtime_ms": 0.22
+            },
+            {
+              "func": "dispatch.py:617:__post_init__",
+              "ncalls": 110,
+              "prim_calls": 110,
+              "tottime_ms": 0.24,
+              "cumtime_ms": 0.32
+            },
+            {
+              "func": "contracts.py:2231:__post_init__",
+              "ncalls": 46,
+              "prim_calls": 46,
+              "tottime_ms": 0.02,
+              "cumtime_ms": 0.02
+            },
+            {
+              "func": "fuel.py:154:__post_init__",
+              "ncalls": 786,
+              "prim_calls": 786,
+              "tottime_ms": 8.51,
+              "cumtime_ms": 32.72
+            },
+            {
+              "func": "contracts.py:2825:__post_init__",
+              "ncalls": 46,
+              "prim_calls": 46,
+              "tottime_ms": 0.06,
+              "cumtime_ms": 0.06
+            },
+            {
+              "func": "extinction_coordinator.py:125:__post_init__",
+              "ncalls": 1,
+              "prim_calls": 1,
+              "tottime_ms": 0.0,
+              "cumtime_ms": 0.0
+            },
+            {
+              "func": "rolling_horizon.py:248:__post_init__",
+              "ncalls": 2,
+              "prim_calls": 2,
+              "tottime_ms": 0.01,
+              "cumtime_ms": 0.01
+            },
+            {
+              "func": "resource_demand.py:328:__post_init__",
+              "ncalls": 1,
+              "prim_calls": 1,
+              "tottime_ms": 0.0,
+              "cumtime_ms": 0.0
+            },
+            {
+              "func": "strategic.py:57:__post_init__",
+              "ncalls": 22,
+              "prim_calls": 22,
+              "tottime_ms": 0.01,
+              "cumtime_ms": 0.01
+            }
+          ]
+        },
+        "thaw_nested": {
+          "ncalls": 269924,
+          "tottime_ms": 127.7,
+          "cumtime_ms": 173.48,
+          "sites": [
+            {
+              "func": "checkpoint.py:111:thaw_nested",
+              "ncalls": 269924,
+              "prim_calls": 30677,
+              "tottime_ms": 127.7,
+              "cumtime_ms": 173.48
+            }
+          ]
+        },
+        "propose_spread": {
+          "ncalls": 786,
+          "tottime_ms": 841.43,
+          "cumtime_ms": 1490.99,
+          "sites": [
+            {
+              "func": "spread_physics.py:1041:propose_spread",
+              "ncalls": 786,
+              "prim_calls": 786,
+              "tottime_ms": 841.43,
+              "cumtime_ms": 1490.99
+            }
+          ]
+        },
+        "freeze_snapshot": {
+          "ncalls": 132,
+          "tottime_ms": 1.33,
+          "cumtime_ms": 13.18,
+          "sites": [
+            {
+              "func": "checkpoint.py:141:freeze_snapshot",
+              "ncalls": 132,
+              "prim_calls": 132,
+              "tottime_ms": 1.33,
+              "cumtime_ms": 13.18
+            }
+          ]
+        },
+        "freeze_nested": {
+          "ncalls": 277993,
+          "tottime_ms": 141.22,
+          "cumtime_ms": 227.28,
+          "sites": [
+            {
+              "func": "checkpoint.py:90:freeze_nested",
+              "ncalls": 277993,
+              "prim_calls": 38611,
+              "tottime_ms": 141.22,
+              "cumtime_ms": 227.28
+            }
+          ]
+        },
+        "project_causal_decision_checkpoint": {
+          "ncalls": 132,
+          "tottime_ms": 3.31,
+          "cumtime_ms": 96.99,
+          "sites": [
+            {
+              "func": "engine.py:2701:project_causal_decision_checkpoint",
+              "ncalls": 132,
+              "prim_calls": 132,
+              "tottime_ms": 3.31,
+              "cumtime_ms": 96.99
+            }
+          ]
+        },
+        "freeze_event": {
+          "ncalls": 5399,
+          "tottime_ms": 6.18,
+          "cumtime_ms": 70.02,
+          "sites": [
+            {
+              "func": "checkpoint.py:126:freeze_event",
+              "ncalls": 5399,
+              "prim_calls": 5399,
+              "tottime_ms": 6.18,
+              "cumtime_ms": 70.02
+            }
+          ]
+        },
+        "thaw_event": {
+          "ncalls": 5177,
+          "tottime_ms": 3.48,
+          "cumtime_ms": 63.73,
+          "sites": [
+            {
+              "func": "checkpoint.py:136:thaw_event",
+              "ncalls": 5177,
+              "prim_calls": 5177,
+              "tottime_ms": 3.48,
+              "cumtime_ms": 63.73
+            }
+          ]
+        },
+        "_build_checkpoint": {
+          "ncalls": 264,
+          "tottime_ms": 19.14,
+          "cumtime_ms": 428.3,
+          "sites": [
+            {
+              "func": "engine.py:1074:_build_checkpoint",
+              "ncalls": 264,
+              "prim_calls": 264,
+              "tottime_ms": 19.14,
+              "cumtime_ms": 428.3
+            }
+          ]
+        },
+        "prepare_stage1_checkpoint": {
+          "ncalls": 132,
+          "tottime_ms": 4.57,
+          "cumtime_ms": 337.11,
+          "sites": [
+            {
+              "func": "engine.py:2284:prepare_stage1_checkpoint",
+              "ncalls": 132,
+              "prim_calls": 132,
+              "tottime_ms": 4.57,
+              "cumtime_ms": 337.11
+            }
+          ]
+        },
+        "advance_checkpoint_one_step": {
+          "ncalls": 132,
+          "tottime_ms": 6.85,
+          "cumtime_ms": 6380.03,
+          "sites": [
+            {
+              "func": "engine.py:2422:advance_checkpoint_one_step",
+              "ncalls": 132,
+              "prim_calls": 132,
+              "tottime_ms": 6.85,
+              "cumtime_ms": 6380.03
+            }
+          ]
+        },
+        "thaw_snapshot": {
+          "ncalls": 145,
+          "tottime_ms": 0.3,
+          "cumtime_ms": 10.27,
+          "sites": [
+            {
+              "func": "checkpoint.py:159:thaw_snapshot",
+              "ncalls": 145,
+              "prim_calls": 145,
+              "tottime_ms": 0.3,
+              "cumtime_ms": 10.27
+            }
+          ]
+        },
+        "assess_strategic_containment": {
+          "ncalls": 22,
+          "tottime_ms": 7.34,
+          "cumtime_ms": 1276.7,
+          "sites": [
+            {
+              "func": "strategic.py:451:assess_strategic_containment",
+              "ncalls": 22,
+              "prim_calls": 22,
+              "tottime_ms": 7.34,
+              "cumtime_ms": 1276.7
+            }
+          ]
+        }
+      },
+      "profiled_wall_ms": 26431.05
+    },
+    "H144_AdaptiveMultiAgent": {
+      "top_cumulative": [
+        {
+          "func": "profile_h144.py:371:<lambda>",
+          "ncalls": 1,
+          "prim_calls": 1,
+          "tottime_ms": 0.0,
+          "cumtime_ms": 17181.08
+        },
+        {
+          "func": "profile_h144.py:176:_run_rh",
+          "ncalls": 1,
+          "prim_calls": 1,
+          "tottime_ms": 0.01,
+          "cumtime_ms": 17181.08
+        },
+        {
+          "func": "horizon.py:654:run_operational_horizon",
+          "ncalls": 1,
+          "prim_calls": 1,
+          "tottime_ms": 3.42,
+          "cumtime_ms": 17181.01
+        },
+        {
+          "func": "rolling_horizon.py:788:run_rolling_horizon",
+          "ncalls": 1,
+          "prim_calls": 1,
+          "tottime_ms": 27.73,
+          "cumtime_ms": 17171.24
+        },
+        {
+          "func": "extinction_coordinator.py:978:coordinate_extinction_step",
+          "ncalls": 132,
+          "prim_calls": 132,
+          "tottime_ms": 36.11,
+          "cumtime_ms": 13968.98
+        },
+        {
+          "func": "pathfinding.py:463:compute_single_source_routes",
+          "ncalls": 402,
+          "prim_calls": 402,
+          "tottime_ms": 3497.37,
+          "cumtime_ms": 6745.21
+        },
+        {
+          "func": "resource_demand.py:746:estimate_incident_resource_demand",
+          "ncalls": 77,
+          "prim_calls": 77,
+          "tottime_ms": 151.03,
+          "cumtime_ms": 5031.15
+        },
+        {
+          "func": "strategic.py:451:assess_strategic_containment",
+          "ncalls": 77,
+          "prim_calls": 77,
+          "tottime_ms": 22.42,
+          "cumtime_ms": 4206.95
+        },
+        {
+          "func": "strategic.py:349:_project_one_hold_trajectory",
+          "ncalls": 77,
+          "prim_calls": 77,
+          "tottime_ms": 42.21,
+          "cumtime_ms": 3748.26
+        },
+        {
+          "func": "engine.py:356:_execute_single_interval",
+          "ncalls": 1466,
+          "prim_calls": 1466,
+          "tottime_ms": 81.57,
+          "cumtime_ms": 3651.26
+        },
+        {
+          "func": "resource_assignment.py:402:assign_resources_to_tasks",
+          "ncalls": 77,
+          "prim_calls": 77,
+          "tottime_ms": 113.3,
+          "cumtime_ms": 2954.35
+        },
+        {
+          "func": "spread_physics.py:1041:propose_spread",
+          "ncalls": 1466,
+          "prim_calls": 1466,
+          "tottime_ms": 1419.06,
+          "cumtime_ms": 2481.45
+        },
+        {
+          "func": "_identity.py:186:compute_full_checkpoint_state_digest",
+          "ncalls": 134,
+          "prim_calls": 134,
+          "tottime_ms": 5.09,
+          "cumtime_ms": 1023.39
+        },
+        {
+          "func": "_identity.py:25:_feed_canonical",
+          "ncalls": 211182,
+          "prim_calls": 17395,
+          "tottime_ms": 503.22,
+          "cumtime_ms": 1015.72
+        },
+        {
+          "func": "extinction_coordinator.py:692:classify_incident_terminal_status",
+          "ncalls": 134,
+          "prim_calls": 134,
+          "tottime_ms": 6.02,
+          "cumtime_ms": 1005.75
+        },
+        {
+          "func": "extinction_coordinator.py:523:_compute_reachable_unburned_count",
+          "ncalls": 134,
+          "prim_calls": 134,
+          "tottime_ms": 625.64,
+          "cumtime_ms": 944.84
+        },
+        {
+          "func": "~:0:<method 'get' of 'dict' objects>",
+          "ncalls": 4980799,
+          "prim_calls": 4980799,
+          "tottime_ms": 903.17,
+          "cumtime_ms": 903.17
+        },
+        {
+          "func": "engine.py:2422:advance_checkpoint_one_step",
+          "ncalls": 132,
+          "prim_calls": 132,
+          "tottime_ms": 6.79,
+          "cumtime_ms": 860.14
+        },
+        {
+          "func": "pathfinding.py:119:_reconstruct_route",
+          "ncalls": 17290,
+          "prim_calls": 17290,
+          "tottime_ms": 111.56,
+          "cumtime_ms": 760.55
+        },
+        {
+          "func": "spread_physics.py:883:_compute_step_ros_grid",
+          "ncalls": 1466,
+          "prim_calls": 1466,
+          "tottime_ms": 359.41,
+          "cumtime_ms": 633.37
+        }
+      ],
+      "top_tottime": [
+        {
+          "func": "pathfinding.py:463:compute_single_source_routes",
+          "ncalls": 402,
+          "prim_calls": 402,
+          "tottime_ms": 3497.37,
+          "cumtime_ms": 6745.21
+        },
+        {
+          "func": "spread_physics.py:1041:propose_spread",
+          "ncalls": 1466,
+          "prim_calls": 1466,
+          "tottime_ms": 1419.06,
+          "cumtime_ms": 2481.45
+        },
+        {
+          "func": "~:0:<method 'get' of 'dict' objects>",
+          "ncalls": 4980799,
+          "prim_calls": 4980799,
+          "tottime_ms": 903.17,
+          "cumtime_ms": 903.17
+        },
+        {
+          "func": "extinction_coordinator.py:523:_compute_reachable_unburned_count",
+          "ncalls": 134,
+          "prim_calls": 134,
+          "tottime_ms": 625.64,
+          "cumtime_ms": 944.84
+        },
+        {
+          "func": "pathfinding.py:223:_is_sid_path_better",
+          "ncalls": 562587,
+          "prim_calls": 562587,
+          "tottime_ms": 573.17,
+          "cumtime_ms": 573.17
+        },
+        {
+          "func": "_identity.py:25:_feed_canonical",
+          "ncalls": 211182,
+          "prim_calls": 17395,
+          "tottime_ms": 503.22,
+          "cumtime_ms": 1015.72
+        },
+        {
+          "func": "~:0:<built-in method builtins.isinstance>",
+          "ncalls": 2711559,
+          "prim_calls": 2711559,
+          "tottime_ms": 477.2,
+          "cumtime_ms": 610.62
+        },
+        {
+          "func": "~:0:<method 'append' of 'list' objects>",
+          "ncalls": 3292336,
+          "prim_calls": 3292336,
+          "tottime_ms": 441.79,
+          "cumtime_ms": 441.79
+        },
+        {
+          "func": "spread_physics.py:883:_compute_step_ros_grid",
+          "ncalls": 1466,
+          "prim_calls": 1466,
+          "tottime_ms": 359.41,
+          "cumtime_ms": 633.37
+        },
+        {
+          "func": "rolling_horizon.py:160:_freeze_step_artifact",
+          "ncalls": 214487,
+          "prim_calls": 341,
+          "tottime_ms": 298.58,
+          "cumtime_ms": 623.17
+        },
+        {
+          "func": "~:0:<built-in method _heapq.heappop>",
+          "ncalls": 880238,
+          "prim_calls": 880238,
+          "tottime_ms": 295.49,
+          "cumtime_ms": 295.49
+        },
+        {
+          "func": "contracts.py:131:__post_init__",
+          "ncalls": 17290,
+          "prim_calls": 17290,
+          "tottime_ms": 294.68,
+          "cumtime_ms": 559.89
+        },
+        {
+          "func": "grid.py:89:is_diagonal_corner_clear",
+          "ncalls": 504253,
+          "prim_calls": 504253,
+          "tottime_ms": 289.87,
+          "cumtime_ms": 374.81
+        },
+        {
+          "func": "fuel.py:174:integrate_interval_fuel_consumption",
+          "ncalls": 1466,
+          "prim_calls": 1466,
+          "tottime_ms": 187.18,
+          "cumtime_ms": 329.0
+        },
+        {
+          "func": "~:0:<method 'reduce' of 'numpy.ufunc' objects>",
+          "ncalls": 75156,
+          "prim_calls": 75156,
+          "tottime_ms": 174.33,
+          "cumtime_ms": 174.33
+        },
+        {
+          "func": "~:0:<method 'update' of '_hashlib.HASH' objects>",
+          "ncalls": 431723,
+          "prim_calls": 431723,
+          "tottime_ms": 172.81,
+          "cumtime_ms": 172.81
+        },
+        {
+          "func": "checkpoint.py:90:freeze_nested",
+          "ncalls": 439099,
+          "prim_calls": 203051,
+          "tottime_ms": 168.32,
+          "cumtime_ms": 276.26
+        },
+        {
+          "func": "~:0:<built-in method builtins.round>",
+          "ncalls": 358471,
+          "prim_calls": 358471,
+          "tottime_ms": 168.13,
+          "cumtime_ms": 168.13
+        },
+        {
+          "func": "~:0:<built-in method builtins.abs>",
+          "ncalls": 1739334,
+          "prim_calls": 1739334,
+          "tottime_ms": 167.19,
+          "cumtime_ms": 167.19
+        },
+        {
+          "func": "resource_demand.py:746:estimate_incident_resource_demand",
+          "ncalls": 77,
+          "prim_calls": 77,
+          "tottime_ms": 151.03,
+          "cumtime_ms": 5031.15
+        }
+      ],
+      "tracked_hotspots": {
+        "_replace": {
+          "ncalls": 15900,
+          "tottime_ms": 88.04,
+          "cumtime_ms": 219.61,
+          "sites": [
+            {
+              "func": "dataclasses.py:1599:_replace",
+              "ncalls": 15900,
+              "prim_calls": 15900,
+              "tottime_ms": 88.04,
+              "cumtime_ms": 219.61
+            }
+          ]
+        },
+        "replace": {
+          "ncalls": 17234,
+          "tottime_ms": 18.07,
+          "cumtime_ms": 259.47,
+          "sites": [
+            {
+              "func": "dataclasses.py:1580:replace",
+              "ncalls": 15900,
+              "prim_calls": 15900,
+              "tottime_ms": 16.02,
+              "cumtime_ms": 244.68
+            },
+            {
+              "func": "inspect.py:3121:replace",
+              "ncalls": 1334,
+              "prim_calls": 1334,
+              "tottime_ms": 2.05,
+              "cumtime_ms": 14.79
+            }
+          ]
+        },
+        "__post_init__": {
+          "ncalls": 42027,
+          "tottime_ms": 488.0,
+          "cumtime_ms": 1687.38,
+          "sites": [
+            {
+              "func": "weather_continuity.py:451:__post_init__",
+              "ncalls": 3000,
+              "prim_calls": 3000,
+              "tottime_ms": 3.63,
+              "cumtime_ms": 4.0
+            },
+            {
+              "func": "resources.py:442:__post_init__",
+              "ncalls": 616,
+              "prim_calls": 616,
+              "tottime_ms": 2.91,
+              "cumtime_ms": 3.48
+            },
+            {
+              "func": "resources.py:810:__post_init__",
+              "ncalls": 77,
+              "prim_calls": 77,
+              "tottime_ms": 0.34,
+              "cumtime_ms": 0.63
+            },
+            {
+              "func": "weather_continuity.py:589:__post_init__",
+              "ncalls": 1335,
+              "prim_calls": 1335,
+              "tottime_ms": 42.27,
+              "cumtime_ms": 186.73
+            },
+            {
+              "func": "resources.py:587:__post_init__",
+              "ncalls": 616,
+              "prim_calls": 616,
+              "tottime_ms": 1.14,
+              "cumtime_ms": 1.54
+            },
+            {
+              "func": "horizon.py:88:__post_init__",
+              "ncalls": 1,
+              "prim_calls": 1,
+              "tottime_ms": 0.01,
+              "cumtime_ms": 0.01
+            },
+            {
+              "func": "operational_tasks.py:89:__post_init__",
+              "ncalls": 77,
+              "prim_calls": 77,
+              "tottime_ms": 0.16,
+              "cumtime_ms": 0.18
+            },
+            {
+              "func": "spread_base.py:27:__post_init__",
+              "ncalls": 1466,
+              "prim_calls": 1466,
+              "tottime_ms": 6.25,
+              "cumtime_ms": 6.34
+            },
+            {
+              "func": "state.py:222:__post_init__",
+              "ncalls": 1466,
+              "prim_calls": 1466,
+              "tottime_ms": 50.17,
+              "cumtime_ms": 88.58
+            },
+            {
+              "func": "engine.py:273:__post_init__",
+              "ncalls": 1,
+              "prim_calls": 1,
+              "tottime_ms": 0.01,
+              "cumtime_ms": 0.02
+            },
+            {
+              "func": "events.py:48:__post_init__",
+              "ncalls": 6236,
+              "prim_calls": 6236,
+              "tottime_ms": 6.56,
+              "cumtime_ms": 7.21
+            },
+            {
+              "func": "traversability.py:57:__post_init__",
+              "ncalls": 738,
+              "prim_calls": 738,
+              "tottime_ms": 7.42,
+              "cumtime_ms": 9.6
+            },
+            {
+              "func": "contracts.py:131:__post_init__",
+              "ncalls": 17290,
+              "prim_calls": 17290,
+              "tottime_ms": 294.68,
+              "cumtime_ms": 559.89
+            },
+            {
+              "func": "contracts.py:887:__post_init__",
+              "ncalls": 1,
+              "prim_calls": 1,
+              "tottime_ms": 0.01,
+              "cumtime_ms": 0.03
+            },
+            {
+              "func": "contracts.py:1939:__post_init__",
+              "ncalls": 1,
+              "prim_calls": 1,
+              "tottime_ms": 0.01,
+              "cumtime_ms": 0.01
+            },
+            {
+              "func": "scenarios.py:57:__post_init__",
+              "ncalls": 264,
+              "prim_calls": 264,
+              "tottime_ms": 0.49,
+              "cumtime_ms": 0.59
+            },
+            {
+              "func": "events.py:86:__post_init__",
+              "ncalls": 409,
+              "prim_calls": 409,
+              "tottime_ms": 2.55,
+              "cumtime_ms": 5.07
+            },
+            {
+              "func": "contracts.py:1145:__post_init__",
+              "ncalls": 1,
+              "prim_calls": 1,
+              "tottime_ms": 0.01,
+              "cumtime_ms": 0.01
+            },
+            {
+              "func": "spread_base.py:63:__post_init__",
+              "ncalls": 1466,
+              "prim_calls": 1466,
+              "tottime_ms": 18.31,
+              "cumtime_ms": 41.44
+            },
+            {
+              "func": "physics_params.py:509:__post_init__",
+              "ncalls": 870,
+              "prim_calls": 870,
+              "tottime_ms": 10.91,
+              "cumtime_ms": 14.34
+            },
+            {
+              "func": "checkpoint.py:247:__post_init__",
+              "ncalls": 396,
+              "prim_calls": 396,
+              "tottime_ms": 8.25,
+              "cumtime_ms": 55.59
+            },
+            {
+              "func": "contracts.py:227:__post_init__",
+              "ncalls": 2752,
+              "prim_calls": 2752,
+              "tottime_ms": 14.3,
+              "cumtime_ms": 19.82
+            },
+            {
+              "func": "rolling_horizon.py:412:__post_init__",
+              "ncalls": 1,
+              "prim_calls": 1,
+              "tottime_ms": 0.13,
+              "cumtime_ms": 623.89
+            },
+            {
+              "func": "contracts.py:76:__post_init__",
+              "ncalls": 231,
+              "prim_calls": 231,
+              "tottime_ms": 0.29,
+              "cumtime_ms": 0.33
+            },
+            {
+              "func": "horizon.py:206:__post_init__",
+              "ncalls": 1,
+              "prim_calls": 1,
+              "tottime_ms": 0.04,
+              "cumtime_ms": 0.2
+            },
+            {
+              "func": "fuel.py:154:__post_init__",
+              "ncalls": 1466,
+              "prim_calls": 1466,
+              "tottime_ms": 15.37,
+              "cumtime_ms": 55.44
+            },
+            {
+              "func": "extinction_coordinator.py:125:__post_init__",
+              "ncalls": 1,
+              "prim_calls": 1,
+              "tottime_ms": 0.0,
+              "cumtime_ms": 0.01
+            },
+            {
+              "func": "resource_assignment.py:117:__post_init__",
+              "ncalls": 77,
+              "prim_calls": 77,
+              "tottime_ms": 0.48,
+              "cumtime_ms": 0.75
+            },
+            {
+              "func": "rolling_horizon.py:248:__post_init__",
+              "ncalls": 2,
+              "prim_calls": 2,
+              "tottime_ms": 0.01,
+              "cumtime_ms": 0.01
+            },
+            {
+              "func": "extinction_contracts.py:70:__post_init__",
+              "ncalls": 562,
+              "prim_calls": 562,
+              "tottime_ms": 0.3,
+              "cumtime_ms": 0.45
+            },
+            {
+              "func": "extinction_contracts.py:335:__post_init__",
+              "ncalls": 133,
+              "prim_calls": 133,
+              "tottime_ms": 0.3,
+              "cumtime_ms": 0.33
+            },
+            {
+              "func": "resource_demand.py:328:__post_init__",
+              "ncalls": 133,
+              "prim_calls": 133,
+              "tottime_ms": 0.09,
+              "cumtime_ms": 0.09
+            },
+            {
+              "func": "strategic.py:57:__post_init__",
+              "ncalls": 77,
+              "prim_calls": 77,
+              "tottime_ms": 0.02,
+              "cumtime_ms": 0.02
+            },
+            {
+              "func": "extinction_coordinator.py:181:__post_init__",
+              "ncalls": 132,
+              "prim_calls": 132,
+              "tottime_ms": 0.24,
+              "cumtime_ms": 0.29
+            },
+            {
+              "func": "extinction_contracts.py:272:__post_init__",
+              "ncalls": 132,
+              "prim_calls": 132,
+              "tottime_ms": 0.34,
+              "cumtime_ms": 0.46
+            }
+          ]
+        },
+        "thaw_nested": {
+          "ncalls": 269197,
+          "tottime_ms": 124.26,
+          "cumtime_ms": 167.66,
+          "sites": [
+            {
+              "func": "checkpoint.py:111:thaw_nested",
+              "ncalls": 269197,
+              "prim_calls": 30087,
+              "tottime_ms": 124.26,
+              "cumtime_ms": 167.66
+            }
+          ]
+        },
+        "propose_spread": {
+          "ncalls": 1466,
+          "tottime_ms": 1419.06,
+          "cumtime_ms": 2481.45,
+          "sites": [
+            {
+              "func": "spread_physics.py:1041:propose_spread",
+              "ncalls": 1466,
+              "prim_calls": 1466,
+              "tottime_ms": 1419.06,
+              "cumtime_ms": 2481.45
+            }
+          ]
+        },
+        "freeze_snapshot": {
+          "ncalls": 132,
+          "tottime_ms": 1.37,
+          "cumtime_ms": 13.2,
+          "sites": [
+            {
+              "func": "checkpoint.py:141:freeze_snapshot",
+              "ncalls": 132,
+              "prim_calls": 132,
+              "tottime_ms": 1.37,
+              "cumtime_ms": 13.2
+            }
+          ]
+        },
+        "freeze_nested": {
+          "ncalls": 439099,
+          "tottime_ms": 168.32,
+          "cumtime_ms": 276.26,
+          "sites": [
+            {
+              "func": "checkpoint.py:90:freeze_nested",
+              "ncalls": 439099,
+              "prim_calls": 203051,
+              "tottime_ms": 168.32,
+              "cumtime_ms": 276.26
+            }
+          ]
+        },
+        "project_causal_decision_checkpoint": {
+          "ncalls": 132,
+          "tottime_ms": 2.68,
+          "cumtime_ms": 90.14,
+          "sites": [
+            {
+              "func": "engine.py:2701:project_causal_decision_checkpoint",
+              "ncalls": 132,
+              "prim_calls": 132,
+              "tottime_ms": 2.68,
+              "cumtime_ms": 90.14
+            }
+          ]
+        },
+        "freeze_event": {
+          "ncalls": 4805,
+          "tottime_ms": 5.29,
+          "cumtime_ms": 62.92,
+          "sites": [
+            {
+              "func": "checkpoint.py:126:freeze_event",
+              "ncalls": 4805,
+              "prim_calls": 4805,
+              "tottime_ms": 5.29,
+              "cumtime_ms": 62.92
+            }
+          ]
+        },
+        "thaw_event": {
+          "ncalls": 4583,
+          "tottime_ms": 2.88,
+          "cumtime_ms": 52.92,
+          "sites": [
+            {
+              "func": "checkpoint.py:136:thaw_event",
+              "ncalls": 4583,
+              "prim_calls": 4583,
+              "tottime_ms": 2.88,
+              "cumtime_ms": 52.92
+            }
+          ]
+        },
+        "_build_checkpoint": {
+          "ncalls": 264,
+          "tottime_ms": 17.09,
+          "cumtime_ms": 473.68,
+          "sites": [
+            {
+              "func": "engine.py:1074:_build_checkpoint",
+              "ncalls": 264,
+              "prim_calls": 264,
+              "tottime_ms": 17.09,
+              "cumtime_ms": 473.68
+            }
+          ]
+        },
+        "prepare_stage1_checkpoint": {
+          "ncalls": 132,
+          "tottime_ms": 3.88,
+          "cumtime_ms": 367.9,
+          "sites": [
+            {
+              "func": "engine.py:2284:prepare_stage1_checkpoint",
+              "ncalls": 132,
+              "prim_calls": 132,
+              "tottime_ms": 3.88,
+              "cumtime_ms": 367.9
+            }
+          ]
+        },
+        "advance_checkpoint_one_step": {
+          "ncalls": 132,
+          "tottime_ms": 6.79,
+          "cumtime_ms": 860.14,
+          "sites": [
+            {
+              "func": "engine.py:2422:advance_checkpoint_one_step",
+              "ncalls": 132,
+              "prim_calls": 132,
+              "tottime_ms": 6.79,
+              "cumtime_ms": 860.14
+            }
+          ]
+        },
+        "thaw_snapshot": {
+          "ncalls": 145,
+          "tottime_ms": 0.32,
+          "cumtime_ms": 11.23,
+          "sites": [
+            {
+              "func": "checkpoint.py:159:thaw_snapshot",
+              "ncalls": 145,
+              "prim_calls": 145,
+              "tottime_ms": 0.32,
+              "cumtime_ms": 11.23
+            }
+          ]
+        },
+        "assess_strategic_containment": {
+          "ncalls": 77,
+          "tottime_ms": 22.42,
+          "cumtime_ms": 4206.95,
+          "sites": [
+            {
+              "func": "strategic.py:451:assess_strategic_containment",
+              "ncalls": 77,
+              "prim_calls": 77,
+              "tottime_ms": 22.42,
+              "cumtime_ms": 4206.95
+            }
+          ]
+        }
+      },
+      "profiled_wall_ms": 17213.93
+    },
+    "H144_Session_RollingHorizon": {
+      "top_cumulative": [
+        {
+          "func": "profile_h144.py:374:<lambda>",
+          "ncalls": 1,
+          "prim_calls": 1,
+          "tottime_ms": 1.5,
+          "cumtime_ms": 17022.61
+        },
+        {
+          "func": "profile_h144.py:191:_run_session_rolling_horizon",
+          "ncalls": 1,
+          "prim_calls": 1,
+          "tottime_ms": 0.12,
+          "cumtime_ms": 17021.1
+        },
+        {
+          "func": "sessions.py:2160:execute_session",
+          "ncalls": 1,
+          "prim_calls": 1,
+          "tottime_ms": 9.11,
+          "cumtime_ms": 17001.49
+        },
+        {
+          "func": "sessions.py:912:_advance_one_locked",
+          "ncalls": 144,
+          "prim_calls": 144,
+          "tottime_ms": 23.85,
+          "cumtime_ms": 16977.85
+        },
+        {
+          "func": "pathfinding.py:463:compute_single_source_routes",
+          "ncalls": 460,
+          "prim_calls": 460,
+          "tottime_ms": 5560.61,
+          "cumtime_ms": 11092.41
+        },
+        {
+          "func": "engine.py:356:_execute_single_interval",
+          "ncalls": 902,
+          "prim_calls": 902,
+          "tottime_ms": 57.2,
+          "cumtime_ms": 10878.39
+        },
+        {
+          "func": "controller.py:728:execute_post_prepare_pre_spread",
+          "ncalls": 902,
+          "prim_calls": 902,
+          "tottime_ms": 65.06,
+          "cumtime_ms": 8779.08
+        },
+        {
+          "func": "engine.py:2422:advance_checkpoint_one_step",
+          "ncalls": 144,
+          "prim_calls": 144,
+          "tottime_ms": 9.24,
+          "cumtime_ms": 6942.25
+        },
+        {
+          "func": "sessions.py:434:_run_phase72_at_stage1",
+          "ncalls": 22,
+          "prim_calls": 22,
+          "tottime_ms": 5.39,
+          "cumtime_ms": 6896.28
+        },
+        {
+          "func": "dispatch.py:676:plan_dispatch",
+          "ncalls": 110,
+          "prim_calls": 110,
+          "tottime_ms": 175.86,
+          "cumtime_ms": 5772.0
+        },
+        {
+          "func": "evaluator.py:136:evaluate_candidates",
+          "ncalls": 21,
+          "prim_calls": 21,
+          "tottime_ms": 7.02,
+          "cumtime_ms": 4418.28
+        },
+        {
+          "func": "engine.py:1742:run_simulation_from_checkpoint",
+          "ncalls": 48,
+          "prim_calls": 48,
+          "tottime_ms": 11.14,
+          "cumtime_ms": 3938.03
+        },
+        {
+          "func": "dispatch.py:129:plan_dispatch",
+          "ncalls": 354,
+          "prim_calls": 354,
+          "tottime_ms": 169.5,
+          "cumtime_ms": 3824.96
+        },
+        {
+          "func": "controller.py:1207:step_pre_spread",
+          "ncalls": 688,
+          "prim_calls": 688,
+          "tottime_ms": 4.59,
+          "cumtime_ms": 2985.9
+        },
+        {
+          "func": "candidate_gen.py:380:generate_candidate_plans",
+          "ncalls": 22,
+          "prim_calls": 22,
+          "tottime_ms": 27.55,
+          "cumtime_ms": 2346.2
+        },
+        {
+          "func": "resource_demand.py:746:estimate_incident_resource_demand",
+          "ncalls": 22,
+          "prim_calls": 22,
+          "tottime_ms": 48.31,
+          "cumtime_ms": 1829.73
+        },
+        {
+          "func": "pathfinding.py:119:_reconstruct_route",
+          "ncalls": 29317,
+          "prim_calls": 29317,
+          "tottime_ms": 216.46,
+          "cumtime_ms": 1517.85
+        },
+        {
+          "func": "spread_physics.py:1041:propose_spread",
+          "ncalls": 902,
+          "prim_calls": 902,
+          "tottime_ms": 858.36,
+          "cumtime_ms": 1504.37
+        },
+        {
+          "func": "~:0:<method 'get' of 'dict' objects>",
+          "ncalls": 7367156,
+          "prim_calls": 7367156,
+          "tottime_ms": 1378.64,
+          "cumtime_ms": 1378.76
+        },
+        {
+          "func": "strategic.py:451:assess_strategic_containment",
+          "ncalls": 22,
+          "prim_calls": 22,
+          "tottime_ms": 6.38,
+          "cumtime_ms": 1144.65
+        }
+      ],
+      "top_tottime": [
+        {
+          "func": "pathfinding.py:463:compute_single_source_routes",
+          "ncalls": 460,
+          "prim_calls": 460,
+          "tottime_ms": 5560.61,
+          "cumtime_ms": 11092.41
+        },
+        {
+          "func": "~:0:<method 'get' of 'dict' objects>",
+          "ncalls": 7367156,
+          "prim_calls": 7367156,
+          "tottime_ms": 1378.64,
+          "cumtime_ms": 1378.76
+        },
+        {
+          "func": "pathfinding.py:223:_is_sid_path_better",
+          "ncalls": 841210,
+          "prim_calls": 841210,
+          "tottime_ms": 912.85,
+          "cumtime_ms": 912.85
+        },
+        {
+          "func": "spread_physics.py:1041:propose_spread",
+          "ncalls": 902,
+          "prim_calls": 902,
+          "tottime_ms": 858.36,
+          "cumtime_ms": 1504.37
+        },
+        {
+          "func": "~:0:<method 'append' of 'list' objects>",
+          "ncalls": 4933296,
+          "prim_calls": 4933296,
+          "tottime_ms": 686.89,
+          "cumtime_ms": 686.89
+        },
+        {
+          "func": "contracts.py:131:__post_init__",
+          "ncalls": 29317,
+          "prim_calls": 29317,
+          "tottime_ms": 578.37,
+          "cumtime_ms": 1130.03
+        },
+        {
+          "func": "~:0:<built-in method _heapq.heappop>",
+          "ncalls": 1331332,
+          "prim_calls": 1331332,
+          "tottime_ms": 509.33,
+          "cumtime_ms": 509.33
+        },
+        {
+          "func": "_identity.py:25:_feed_canonical",
+          "ncalls": 119588,
+          "prim_calls": 10566,
+          "tottime_ms": 292.0,
+          "cumtime_ms": 596.16
+        },
+        {
+          "func": "contracts.py:143:<genexpr>",
+          "ncalls": 718458,
+          "prim_calls": 718458,
+          "tottime_ms": 231.13,
+          "cumtime_ms": 231.13
+        },
+        {
+          "func": "pathfinding.py:119:_reconstruct_route",
+          "ncalls": 29317,
+          "prim_calls": 29317,
+          "tottime_ms": 216.46,
+          "cumtime_ms": 1517.85
+        },
+        {
+          "func": "~:0:<built-in method _heapq.heappush>",
+          "ncalls": 1369517,
+          "prim_calls": 1369517,
+          "tottime_ms": 214.09,
+          "cumtime_ms": 214.09
+        },
+        {
+          "func": "spread_physics.py:883:_compute_step_ros_grid",
+          "ncalls": 902,
+          "prim_calls": 902,
+          "tottime_ms": 213.55,
+          "cumtime_ms": 379.21
+        },
+        {
+          "func": "~:0:<built-in method builtins.len>",
+          "ncalls": 1624304,
+          "prim_calls": 1623260,
+          "tottime_ms": 196.47,
+          "cumtime_ms": 196.85
+        },
+        {
+          "func": "dispatch.py:676:plan_dispatch",
+          "ncalls": 110,
+          "prim_calls": 110,
+          "tottime_ms": 175.86,
+          "cumtime_ms": 5772.0
+        },
+        {
+          "func": "dispatch.py:129:plan_dispatch",
+          "ncalls": 354,
+          "prim_calls": 354,
+          "tottime_ms": 169.5,
+          "cumtime_ms": 3824.96
+        },
+        {
+          "func": "pathfinding.py:249:_extract_waypoints",
+          "ncalls": 29317,
+          "prim_calls": 29317,
+          "tottime_ms": 162.06,
+          "cumtime_ms": 252.64
+        },
+        {
+          "func": "~:0:<built-in method builtins.isinstance>",
+          "ncalls": 986798,
+          "prim_calls": 986558,
+          "tottime_ms": 151.1,
+          "cumtime_ms": 192.33
+        },
+        {
+          "func": "checkpoint.py:90:freeze_nested",
+          "ncalls": 272314,
+          "prim_calls": 30668,
+          "tottime_ms": 146.71,
+          "cumtime_ms": 234.71
+        },
+        {
+          "func": "~:0:<method 'reduce' of 'numpy.ufunc' objects>",
+          "ncalls": 75158,
+          "prim_calls": 75158,
+          "tottime_ms": 132.8,
+          "cumtime_ms": 132.8
+        },
+        {
+          "func": "checkpoint.py:111:thaw_nested",
+          "ncalls": 247464,
+          "prim_calls": 25100,
+          "tottime_ms": 117.71,
+          "cumtime_ms": 150.42
+        }
+      ],
+      "tracked_hotspots": {
+        "_replace": {
+          "ncalls": 10419,
+          "tottime_ms": 66.62,
+          "cumtime_ms": 165.0,
+          "sites": [
+            {
+              "func": "dataclasses.py:1599:_replace",
+              "ncalls": 10419,
+              "prim_calls": 10419,
+              "tottime_ms": 66.62,
+              "cumtime_ms": 165.0
+            }
+          ]
+        },
+        "replace": {
+          "ncalls": 11251,
+          "tottime_ms": 13.75,
+          "cumtime_ms": 193.2,
+          "sites": [
+            {
+              "func": "dataclasses.py:1580:replace",
+              "ncalls": 10419,
+              "prim_calls": 10419,
+              "tottime_ms": 12.43,
+              "cumtime_ms": 184.45
+            },
+            {
+              "func": "inspect.py:3121:replace",
+              "ncalls": 832,
+              "prim_calls": 832,
+              "tottime_ms": 1.32,
+              "cumtime_ms": 8.75
+            }
+          ]
+        },
+        "__post_init__": {
+          "ncalls": 55676,
+          "tottime_ms": 731.82,
+          "cumtime_ms": 1553.18,
+          "sites": [
+            {
+              "func": "weather_continuity.py:451:__post_init__",
+              "ncalls": 1386,
+              "prim_calls": 1386,
+              "tottime_ms": 1.6,
+              "cumtime_ms": 1.78
+            },
+            {
+              "func": "resources.py:442:__post_init__",
+              "ncalls": 92,
+              "prim_calls": 92,
+              "tottime_ms": 0.41,
+              "cumtime_ms": 0.49
+            },
+            {
+              "func": "resources.py:810:__post_init__",
+              "ncalls": 23,
+              "prim_calls": 23,
+              "tottime_ms": 0.1,
+              "cumtime_ms": 0.2
+            },
+            {
+              "func": "weather_continuity.py:589:__post_init__",
+              "ncalls": 758,
+              "prim_calls": 758,
+              "tottime_ms": 24.84,
+              "cumtime_ms": 108.0
+            },
+            {
+              "func": "resources.py:587:__post_init__",
+              "ncalls": 92,
+              "prim_calls": 92,
+              "tottime_ms": 0.16,
+              "cumtime_ms": 0.22
+            },
+            {
+              "func": "contracts.py:175:__post_init__",
+              "ncalls": 69,
+              "prim_calls": 69,
+              "tottime_ms": 0.33,
+              "cumtime_ms": 0.64
+            },
+            {
+              "func": "contracts.py:377:__post_init__",
+              "ncalls": 48,
+              "prim_calls": 48,
+              "tottime_ms": 1.48,
+              "cumtime_ms": 4.01
+            },
+            {
+              "func": "contracts.py:2048:__post_init__",
+              "ncalls": 48,
+              "prim_calls": 48,
+              "tottime_ms": 0.09,
+              "cumtime_ms": 0.17
+            },
+            {
+              "func": "contracts.py:2789:__post_init__",
+              "ncalls": 48,
+              "prim_calls": 48,
+              "tottime_ms": 0.16,
+              "cumtime_ms": 44.48
+            },
+            {
+              "func": "checkpoint.py:477:__post_init__",
+              "ncalls": 48,
+              "prim_calls": 48,
+              "tottime_ms": 0.33,
+              "cumtime_ms": 0.56
+            },
+            {
+              "func": "spread_base.py:27:__post_init__",
+              "ncalls": 902,
+              "prim_calls": 902,
+              "tottime_ms": 4.62,
+              "cumtime_ms": 4.77
+            },
+            {
+              "func": "state.py:222:__post_init__",
+              "ncalls": 906,
+              "prim_calls": 906,
+              "tottime_ms": 32.76,
+              "cumtime_ms": 58.2
+            },
+            {
+              "func": "events.py:48:__post_init__",
+              "ncalls": 14824,
+              "prim_calls": 14824,
+              "tottime_ms": 16.5,
+              "cumtime_ms": 18.32
+            },
+            {
+              "func": "traversability.py:57:__post_init__",
+              "ncalls": 807,
+              "prim_calls": 807,
+              "tottime_ms": 8.12,
+              "cumtime_ms": 10.66
+            },
+            {
+              "func": "dispatch.py:49:__post_init__",
+              "ncalls": 133,
+              "prim_calls": 133,
+              "tottime_ms": 0.17,
+              "cumtime_ms": 0.19
+            },
+            {
+              "func": "contracts.py:131:__post_init__",
+              "ncalls": 29317,
+              "prim_calls": 29317,
+              "tottime_ms": 578.37,
+              "cumtime_ms": 1130.03
+            },
+            {
+              "func": "contracts.py:887:__post_init__",
+              "ncalls": 22,
+              "prim_calls": 22,
+              "tottime_ms": 0.29,
+              "cumtime_ms": 0.71
+            },
+            {
+              "func": "contracts.py:1939:__post_init__",
+              "ncalls": 21,
+              "prim_calls": 21,
+              "tottime_ms": 0.19,
+              "cumtime_ms": 0.33
+            },
+            {
+              "func": "scenarios.py:57:__post_init__",
+              "ncalls": 289,
+              "prim_calls": 289,
+              "tottime_ms": 0.58,
+              "cumtime_ms": 0.69
+            },
+            {
+              "func": "state.py:143:__post_init__",
+              "ncalls": 2,
+              "prim_calls": 2,
+              "tottime_ms": 0.02,
+              "cumtime_ms": 0.02
+            },
+            {
+              "func": "contracts.py:1042:__post_init__",
+              "ncalls": 22,
+              "prim_calls": 22,
+              "tottime_ms": 0.46,
+              "cumtime_ms": 1.43
+            },
+            {
+              "func": "contracts.py:1452:__post_init__",
+              "ncalls": 21,
+              "prim_calls": 21,
+              "tottime_ms": 0.34,
+              "cumtime_ms": 1.62
+            },
+            {
+              "func": "contracts.py:1260:__post_init__",
+              "ncalls": 21,
+              "prim_calls": 21,
+              "tottime_ms": 0.2,
+              "cumtime_ms": 0.36
+            },
+            {
+              "func": "contracts.py:2008:__post_init__",
+              "ncalls": 384,
+              "prim_calls": 384,
+              "tottime_ms": 2.25,
+              "cumtime_ms": 3.53
+            },
+            {
+              "func": "contracts.py:2091:__post_init__",
+              "ncalls": 48,
+              "prim_calls": 48,
+              "tottime_ms": 0.34,
+              "cumtime_ms": 0.89
+            },
+            {
+              "func": "events.py:86:__post_init__",
+              "ncalls": 290,
+              "prim_calls": 290,
+              "tottime_ms": 2.33,
+              "cumtime_ms": 4.55
+            },
+            {
+              "func": "contracts.py:1331:__post_init__",
+              "ncalls": 48,
+              "prim_calls": 48,
+              "tottime_ms": 0.14,
+              "cumtime_ms": 0.26
+            },
+            {
+              "func": "contracts.py:1145:__post_init__",
+              "ncalls": 21,
+              "prim_calls": 21,
+              "tottime_ms": 0.15,
+              "cumtime_ms": 0.29
+            },
+            {
+              "func": "spread_base.py:63:__post_init__",
+              "ncalls": 902,
+              "prim_calls": 902,
+              "tottime_ms": 11.62,
+              "cumtime_ms": 26.17
+            },
+            {
+              "func": "physics_params.py:509:__post_init__",
+              "ncalls": 858,
+              "prim_calls": 858,
+              "tottime_ms": 10.51,
+              "cumtime_ms": 13.98
+            },
+            {
+              "func": "contracts.py:953:__post_init__",
+              "ncalls": 92,
+              "prim_calls": 92,
+              "tottime_ms": 0.85,
+              "cumtime_ms": 2.96
+            },
+            {
+              "func": "checkpoint.py:247:__post_init__",
+              "ncalls": 355,
+              "prim_calls": 355,
+              "tottime_ms": 8.18,
+              "cumtime_ms": 53.46
+            },
+            {
+              "func": "contracts.py:1378:__post_init__",
+              "ncalls": 48,
+              "prim_calls": 48,
+              "tottime_ms": 0.5,
+              "cumtime_ms": 0.7
+            },
+            {
+              "func": "contracts.py:2304:__post_init__",
+              "ncalls": 162,
+              "prim_calls": 162,
+              "tottime_ms": 2.29,
+              "cumtime_ms": 7.48
+            },
+            {
+              "func": "contracts.py:2888:__post_init__",
+              "ncalls": 21,
+              "prim_calls": 21,
+              "tottime_ms": 2.43,
+              "cumtime_ms": 8.04
+            },
+            {
+              "func": "contracts.py:227:__post_init__",
+              "ncalls": 1319,
+              "prim_calls": 1319,
+              "tottime_ms": 8.24,
+              "cumtime_ms": 11.31
+            },
+            {
+              "func": "spotting.py:119:__post_init__",
+              "ncalls": 1,
+              "prim_calls": 1,
+              "tottime_ms": 0.01,
+              "cumtime_ms": 0.01
+            },
+            {
+              "func": "contracts.py:76:__post_init__",
+              "ncalls": 49,
+              "prim_calls": 49,
+              "tottime_ms": 0.07,
+              "cumtime_ms": 0.08
+            },
+            {
+              "func": "dispatch.py:617:__post_init__",
+              "ncalls": 132,
+              "prim_calls": 132,
+              "tottime_ms": 0.17,
+              "cumtime_ms": 0.2
+            },
+            {
+              "func": "contracts.py:2231:__post_init__",
+              "ncalls": 48,
+              "prim_calls": 48,
+              "tottime_ms": 0.02,
+              "cumtime_ms": 0.02
+            },
+            {
+              "func": "ignitions.py:43:__post_init__",
+              "ncalls": 4,
+              "prim_calls": 4,
+              "tottime_ms": 0.0,
+              "cumtime_ms": 0.01
+            },
+            {
+              "func": "fuel.py:154:__post_init__",
+              "ncalls": 902,
+              "prim_calls": 902,
+              "tottime_ms": 9.52,
+              "cumtime_ms": 31.28
+            },
+            {
+              "func": "suppression.py:37:__post_init__",
+              "ncalls": 1,
+              "prim_calls": 1,
+              "tottime_ms": 0.0,
+              "cumtime_ms": 0.0
+            },
+            {
+              "func": "contracts.py:2825:__post_init__",
+              "ncalls": 48,
+              "prim_calls": 48,
+              "tottime_ms": 0.06,
+              "cumtime_ms": 0.06
+            },
+            {
+              "func": "resource_demand.py:328:__post_init__",
+              "ncalls": 22,
+              "prim_calls": 22,
+              "tottime_ms": 0.01,
+              "cumtime_ms": 0.01
+            },
+            {
+              "func": "strategic.py:57:__post_init__",
+              "ncalls": 22,
+              "prim_calls": 22,
+              "tottime_ms": 0.01,
+              "cumtime_ms": 0.01
+            }
+          ]
+        },
+        "thaw_nested": {
+          "ncalls": 247464,
+          "tottime_ms": 117.71,
+          "cumtime_ms": 150.42,
+          "sites": [
+            {
+              "func": "checkpoint.py:111:thaw_nested",
+              "ncalls": 247464,
+              "prim_calls": 25100,
+              "tottime_ms": 117.71,
+              "cumtime_ms": 150.42
+            }
+          ]
+        },
+        "_serialize_frame": {
+          "ncalls": 290,
+          "tottime_ms": 2.35,
+          "cumtime_ms": 23.73,
+          "sites": [
+            {
+              "func": "sessions.py:147:_serialize_frame",
+              "ncalls": 290,
+              "prim_calls": 290,
+              "tottime_ms": 2.35,
+              "cumtime_ms": 23.73
+            }
+          ]
+        },
+        "propose_spread": {
+          "ncalls": 902,
+          "tottime_ms": 858.36,
+          "cumtime_ms": 1504.37,
+          "sites": [
+            {
+              "func": "spread_physics.py:1041:propose_spread",
+              "ncalls": 902,
+              "prim_calls": 902,
+              "tottime_ms": 858.36,
+              "cumtime_ms": 1504.37
+            }
+          ]
+        },
+        "freeze_snapshot": {
+          "ncalls": 145,
+          "tottime_ms": 1.41,
+          "cumtime_ms": 15.08,
+          "sites": [
+            {
+              "func": "checkpoint.py:141:freeze_snapshot",
+              "ncalls": 145,
+              "prim_calls": 145,
+              "tottime_ms": 1.41,
+              "cumtime_ms": 15.08
+            }
+          ]
+        },
+        "freeze_nested": {
+          "ncalls": 272314,
+          "tottime_ms": 146.71,
+          "cumtime_ms": 234.71,
+          "sites": [
+            {
+              "func": "checkpoint.py:90:freeze_nested",
+              "ncalls": 272314,
+              "prim_calls": 30668,
+              "tottime_ms": 146.71,
+              "cumtime_ms": 234.71
+            }
+          ]
+        },
+        "project_causal_decision_checkpoint": {
+          "ncalls": 66,
+          "tottime_ms": 1.72,
+          "cumtime_ms": 51.67,
+          "sites": [
+            {
+              "func": "engine.py:2701:project_causal_decision_checkpoint",
+              "ncalls": 66,
+              "prim_calls": 66,
+              "tottime_ms": 1.72,
+              "cumtime_ms": 51.67
+            }
+          ]
+        },
+        "freeze_event": {
+          "ncalls": 5309,
+          "tottime_ms": 6.26,
+          "cumtime_ms": 72.98,
+          "sites": [
+            {
+              "func": "checkpoint.py:126:freeze_event",
+              "ncalls": 5309,
+              "prim_calls": 5309,
+              "tottime_ms": 6.26,
+              "cumtime_ms": 72.98
+            }
+          ]
+        },
+        "_build_checkpoint": {
+          "ncalls": 289,
+          "tottime_ms": 18.85,
+          "cumtime_ms": 430.68,
+          "sites": [
+            {
+              "func": "engine.py:1074:_build_checkpoint",
+              "ncalls": 289,
+              "prim_calls": 289,
+              "tottime_ms": 18.85,
+              "cumtime_ms": 430.68
+            }
+          ]
+        },
+        "prepare_stage1_checkpoint": {
+          "ncalls": 144,
+          "tottime_ms": 3.95,
+          "cumtime_ms": 311.47,
+          "sites": [
+            {
+              "func": "engine.py:2284:prepare_stage1_checkpoint",
+              "ncalls": 144,
+              "prim_calls": 144,
+              "tottime_ms": 3.95,
+              "cumtime_ms": 311.47
+            }
+          ]
+        },
+        "advance_checkpoint_one_step": {
+          "ncalls": 144,
+          "tottime_ms": 9.24,
+          "cumtime_ms": 6942.25,
+          "sites": [
+            {
+              "func": "engine.py:2422:advance_checkpoint_one_step",
+              "ncalls": 144,
+              "prim_calls": 144,
+              "tottime_ms": 9.24,
+              "cumtime_ms": 6942.25
+            }
+          ]
+        },
+        "assess_strategic_containment": {
+          "ncalls": 22,
+          "tottime_ms": 6.38,
+          "cumtime_ms": 1144.65,
+          "sites": [
+            {
+              "func": "strategic.py:451:assess_strategic_containment",
+              "ncalls": 22,
+              "prim_calls": 22,
+              "tottime_ms": 6.38,
+              "cumtime_ms": 1144.65
+            }
+          ]
+        },
+        "rle_encode_u8": {
+          "ncalls": 290,
+          "tottime_ms": 4.09,
+          "cumtime_ms": 9.44,
+          "sites": [
+            {
+              "func": "catalogue.py:75:rle_encode_u8",
+              "ncalls": 290,
+              "prim_calls": 290,
+              "tottime_ms": 4.09,
+              "cumtime_ms": 9.44
+            }
+          ]
+        }
+      },
+      "profiled_wall_ms": 17023.05
+    }
+  },
+  "pass_c_tracemalloc": {
+    "H72": {
+      "horizon_steps": 72,
+      "current_kib": 85713.36,
+      "peak_kib": 87000.45,
+      "peak_mib": 84.96,
+      "run1_current_kib": 85711.17,
+      "run2_current_kib": 85876.46,
+      "top_retained_lineno": [
+        "E:\\Ooty Hacks 2026\\absolute_zero_fireline_package\\src\\fireline\\simulation\\spread_physics.py:1614: size=66.6 MiB, count=1925, average=35.5 KiB",
+        "E:\\Ooty Hacks 2026\\absolute_zero_fireline_package\\src\\fireline\\agents\\controller.py:397: size=3851 KiB, count=240, average=16.0 KiB",
+        "E:\\Ooty Hacks 2026\\absolute_zero_fireline_package\\src\\fireline\\simulation\\checkpoint.py:103: size=1463 KiB, count=16169, average=93 B",
+        "E:\\Ooty Hacks 2026\\absolute_zero_fireline_package\\src\\fireline\\simulation\\state.py:249: size=966 KiB, count=120, average=8240 B",
+        "E:\\Ooty Hacks 2026\\absolute_zero_fireline_package\\src\\fireline\\simulation\\state.py:228: size=966 KiB, count=120, average=8240 B",
+        "E:\\Ooty Hacks 2026\\absolute_zero_fireline_package\\src\\fireline\\simulation\\state.py:227: size=966 KiB, count=120, average=8240 B",
+        "C:\\Users\\admin\\AppData\\Local\\Programs\\Python\\Python313\\Lib\\dataclasses.py:1630: size=876 KiB, count=5815, average=154 B",
+        "E:\\Ooty Hacks 2026\\absolute_zero_fireline_package\\src\\fireline\\agents\\contracts.py:143: size=821 KiB, count=6642, average=127 B"
+      ]
+    },
+    "H120": {
+      "horizon_steps": 120,
+      "current_kib": 147236.11,
+      "peak_kib": 153112.9,
+      "peak_mib": 149.52,
+      "run1_current_kib": null,
+      "run2_current_kib": null,
+      "top_retained_lineno": [
+        "E:\\Ooty Hacks 2026\\absolute_zero_fireline_package\\src\\fireline\\simulation\\spread_physics.py:1614: size=120 MiB, count=3469, average=35.4 KiB",
+        "E:\\Ooty Hacks 2026\\absolute_zero_fireline_package\\src\\fireline\\agents\\controller.py:397: size=6932 KiB, count=432, average=16.0 KiB",
+        "E:\\Ooty Hacks 2026\\absolute_zero_fireline_package\\src\\fireline\\simulation\\checkpoint.py:103: size=3381 KiB, count=36071, average=96 B",
+        "E:\\Ooty Hacks 2026\\absolute_zero_fireline_package\\src\\fireline\\simulation\\state.py:249: size=1738 KiB, count=216, average=8240 B",
+        "E:\\Ooty Hacks 2026\\absolute_zero_fireline_package\\src\\fireline\\simulation\\state.py:228: size=1738 KiB, count=216, average=8240 B",
+        "E:\\Ooty Hacks 2026\\absolute_zero_fireline_package\\src\\fireline\\simulation\\state.py:227: size=1738 KiB, count=216, average=8240 B",
+        "C:\\Users\\admin\\AppData\\Local\\Programs\\Python\\Python313\\Lib\\dataclasses.py:1630: size=1448 KiB, count=9628, average=154 B",
+        "E:\\Ooty Hacks 2026\\absolute_zero_fireline_package\\src\\fireline\\simulation\\checkpoint.py:297: size=884 KiB, count=432, average=2096 B"
+      ]
+    },
+    "H144": {
+      "horizon_steps": 144,
+      "current_kib": 181879.42,
+      "peak_kib": 183180.19,
+      "peak_mib": 178.89,
+      "run1_current_kib": null,
+      "run2_current_kib": null,
+      "top_retained_lineno": [
+        "E:\\Ooty Hacks 2026\\absolute_zero_fireline_package\\src\\fireline\\simulation\\spread_physics.py:1614: size=147 MiB, count=4241, average=35.4 KiB",
+        "E:\\Ooty Hacks 2026\\absolute_zero_fireline_package\\src\\fireline\\agents\\controller.py:397: size=8473 KiB, count=528, average=16.0 KiB",
+        "E:\\Ooty Hacks 2026\\absolute_zero_fireline_package\\src\\fireline\\simulation\\checkpoint.py:103: size=4645 KiB, count=49436, average=96 B",
+        "E:\\Ooty Hacks 2026\\absolute_zero_fireline_package\\src\\fireline\\simulation\\state.py:249: size=2124 KiB, count=264, average=8240 B",
+        "E:\\Ooty Hacks 2026\\absolute_zero_fireline_package\\src\\fireline\\simulation\\state.py:228: size=2124 KiB, count=264, average=8240 B",
+        "E:\\Ooty Hacks 2026\\absolute_zero_fireline_package\\src\\fireline\\simulation\\state.py:227: size=2124 KiB, count=264, average=8240 B",
+        "C:\\Users\\admin\\AppData\\Local\\Programs\\Python\\Python313\\Lib\\dataclasses.py:1630: size=1852 KiB, count=12351, average=154 B",
+        "E:\\Ooty Hacks 2026\\absolute_zero_fireline_package\\src\\fireline\\simulation\\engine.py:1131: size=1308 KiB, count=134, average=9998 B"
+      ]
+    }
+  }
+}

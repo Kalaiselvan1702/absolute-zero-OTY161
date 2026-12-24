@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
-import { Compass, RotateCcw, ZoomIn, ZoomOut } from 'lucide-react';
+import { Compass, Info, RotateCcw, Wind, ZoomIn, ZoomOut } from 'lucide-react';
 import { useCommand } from '../../state/CommandContext';
 import { CellState } from '../../types/fireline';
+import { compassLabelFromDeg } from '../../utils/format';
 import {
   ELEVATION_RAMP,
   FUEL_RAMP,
@@ -9,6 +10,7 @@ import {
   MOISTURE_RAMP,
   RISK_RAMP,
   SLOPE_RAMP,
+  UNAVAILABLE_CELL_RGB,
   UNIT_STATUS_COLORS,
   VULNERABILITY_RAMP,
   sampleRamp,
@@ -93,6 +95,7 @@ export default function DigitalTwin3DCanvas({ hillshade, activeRoutes, onSwitchT
   const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [exaggeration, setExaggeration] = useState(2.0);
   const [hoverCell, setHoverCell] = useState<[number, number] | null>(null);
+  const [infoOpen, setInfoOpen] = useState(false);
   const [size, setSize] = useState({ w: 800, h: 600 });
 
   const dragRef = useRef({
@@ -160,6 +163,7 @@ export default function DigitalTwin3DCanvas({ hillshade, activeRoutes, onSwitchT
         const isWater = lc === 80;
         const hs = hillshade[idx] ?? 1;
         let rgb: RGB;
+        let isUnavailableCell = false;
 
         if (isWater && baseLayer !== 'partition') {
           rgb = [28, 78, 120];
@@ -177,52 +181,86 @@ export default function DigitalTwin3DCanvas({ hillshade, activeRoutes, onSwitchT
               break;
             }
             case 'fuel': {
-              const t = (effective_fuel_load_kg_m2[idx] - fMin) / (fMax - fMin || 1);
-              rgb = burnable_mask[idx] === 1 ? sampleRamp(FUEL_RAMP, t) : [30, 38, 48];
+              const val = effective_fuel_load_kg_m2[idx];
+              if (burnable_mask[idx] !== 1) {
+                rgb = [30, 38, 48];
+              } else if (Number.isFinite(val) && Number.isFinite(fMin) && Number.isFinite(fMax)) {
+                rgb = sampleRamp(FUEL_RAMP, (val - fMin) / (fMax - fMin || 1));
+              } else {
+                rgb = UNAVAILABLE_CELL_RGB;
+                isUnavailableCell = true;
+              }
               break;
             }
             case 'moisture': {
-              const t = (fuel_moisture_pct[idx] - mMin) / (mMax - mMin || 1);
-              rgb = sampleRamp(MOISTURE_RAMP, t);
+              const val = fuel_moisture_pct[idx];
+              if (Number.isFinite(val) && Number.isFinite(mMin) && Number.isFinite(mMax)) {
+                rgb = sampleRamp(MOISTURE_RAMP, (val - mMin) / (mMax - mMin || 1));
+              } else {
+                rgb = UNAVAILABLE_CELL_RGB;
+                isUnavailableCell = true;
+              }
               break;
             }
             case 'slope': {
-              const t = (slope_deg[idx] - sMin) / (sMax - sMin || 1);
-              rgb = sampleRamp(SLOPE_RAMP, t);
+              const val = slope_deg[idx];
+              if (Number.isFinite(val) && Number.isFinite(sMin) && Number.isFinite(sMax)) {
+                rgb = sampleRamp(SLOPE_RAMP, (val - sMin) / (sMax - sMin || 1));
+              } else {
+                rgb = UNAVAILABLE_CELL_RGB;
+                isUnavailableCell = true;
+              }
               break;
             }
             case 'risk': {
               const val = heuristic_ignition_risk_score[idx];
-              rgb =
-                burnable_mask[idx] === 1 && Number.isFinite(val)
-                  ? sampleRamp(RISK_RAMP, val / 100)
-                  : [26, 36, 46];
+              if (burnable_mask[idx] !== 1) {
+                rgb = [26, 36, 46];
+              } else if (Number.isFinite(val)) {
+                rgb = sampleRamp(RISK_RAMP, val / 100);
+              } else {
+                rgb = UNAVAILABLE_CELL_RGB;
+                isUnavailableCell = true;
+              }
               break;
             }
             case 'vulnerability': {
               const val = vulnerability_score_s01_proxy[idx];
-              rgb =
+              if (
                 dataMode === 'MODE_A_SYNTHETIC' &&
                 burnable_mask[idx] === 1 &&
                 Number.isFinite(val)
-                  ? sampleRamp(VULNERABILITY_RAMP, val / 100)
-                  : [26, 36, 46];
+              ) {
+                rgb = sampleRamp(VULNERABILITY_RAMP, val / 100);
+              } else if (dataMode === 'MODE_A_SYNTHETIC' && burnable_mask[idx] !== 1) {
+                rgb = [26, 36, 46];
+              } else {
+                rgb = UNAVAILABLE_CELL_RGB;
+                isUnavailableCell = true;
+              }
               break;
             }
             case 'terrain':
             default: {
-              const t = (elevation_m[idx] - eMin) / (eMax - eMin || 1);
+              const val = elevation_m[idx];
               if (lc === 50) rgb = [86, 94, 106];
               else if (lc === 60) rgb = [90, 86, 78];
-              else rgb = sampleRamp(ELEVATION_RAMP, t);
+              else if (Number.isFinite(val) && Number.isFinite(eMin) && Number.isFinite(eMax)) {
+                rgb = sampleRamp(ELEVATION_RAMP, (val - eMin) / (eMax - eMin || 1));
+              } else {
+                rgb = UNAVAILABLE_CELL_RGB;
+                isUnavailableCell = true;
+              }
               break;
             }
           }
-          rgb = [
-            Math.min(255, Math.round(rgb[0] * hs)),
-            Math.min(255, Math.round(rgb[1] * hs)),
-            Math.min(255, Math.round(rgb[2] * hs)),
-          ];
+          if (!isUnavailableCell && Number.isFinite(hs)) {
+            rgb = [
+              Math.min(255, Math.round(rgb[0] * hs)),
+              Math.min(255, Math.round(rgb[1] * hs)),
+              Math.min(255, Math.round(rgb[2] * hs)),
+            ];
+          }
         }
         out[idx] = rgb;
       }
@@ -244,7 +282,8 @@ export default function DigitalTwin3DCanvas({ hillshade, activeRoutes, onSwitchT
     const { rows, cols } = terrain.grid;
     const { elevation_m, burnable_mask, landcover_code } = terrain.layers;
     const [eMin, eMax] = terrain.elevationRange;
-    const elevSpan = eMax - eMin || 1;
+    const hasElevRange = Number.isFinite(eMin) && Number.isFinite(eMax);
+    const elevSpan = hasElevRange ? (eMax - eMin || 1) : 1;
     // True scale relative to 6400m side: keep base modest, scale explicitly by user exaggeration
     const worldHalf = 1;
     const maxHeightWorld = (elevSpan / (cols * terrain.grid.cell_size_m)) * 2.0 * exaggeration;
@@ -288,8 +327,8 @@ export default function DigitalTwin3DCanvas({ hillshade, activeRoutes, onSwitchT
             }
           }
         }
-        const elev = cnt > 0 ? sum / cnt : eMin;
-        vH[vr * (cols + 1) + vc] = ((elev - eMin) / elevSpan) * maxHeightWorld;
+        const elev = cnt > 0 ? sum / cnt : (hasElevRange ? eMin : 0);
+        vH[vr * (cols + 1) + vc] = hasElevRange ? ((elev - eMin) / elevSpan) * maxHeightWorld : 0;
       }
     }
 
@@ -428,7 +467,9 @@ export default function DigitalTwin3DCanvas({ hillshade, activeRoutes, onSwitchT
       const rr = Math.max(0, Math.min(rows - 1, Math.round(r)));
       const cc = Math.max(0, Math.min(cols - 1, Math.round(c)));
       const elev = elevation_m[rr * cols + cc];
-      const nz = ((Number.isFinite(elev) ? elev : eMin) - eMin) / elevSpan * maxHeightWorld + zOff;
+      const nz = hasElevRange
+        ? (((Number.isFinite(elev) ? elev : eMin) - eMin) / elevSpan) * maxHeightWorld + zOff
+        : zOff;
       const nx = ((c + 0.5) / cols) * 2 - 1;
       const ny = ((r + 0.5) / rows) * 2 - 1;
       const [sx, sy] = project(nx * worldHalf, ny * worldHalf, nz);
@@ -456,6 +497,17 @@ export default function DigitalTwin3DCanvas({ hillshade, activeRoutes, onSwitchT
         ctx.setLineDash(rt.isPreview ? [6, 4] : [4, 3]);
         ctx.stroke();
         ctx.setLineDash([]);
+
+        if (rt.engagement_cell) {
+          const [ex, ey] = projectCell(rt.engagement_cell[0], rt.engagement_cell[1], 0.035);
+          ctx.beginPath();
+          ctx.arc(ex, ey, 5.5, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(11, 17, 23, 0.78)';
+          ctx.fill();
+          ctx.strokeStyle = rt.color;
+          ctx.lineWidth = 1.8;
+          ctx.stroke();
+        }
       }
     }
 
@@ -655,96 +707,133 @@ export default function DigitalTwin3DCanvas({ hillshade, activeRoutes, onSwitchT
           setHoverCell(null);
         }}
         className="block h-full w-full cursor-grab active:cursor-grabbing"
-        aria-label="Experimental 3D terrain heightfield visualization. Drag to orbit, Shift-drag or right-drag to pan, use arrow keys to rotate, plus or minus to zoom, R to reset."
+        aria-label="3D terrain heightfield visualization. Drag to orbit, Shift-drag or right-drag to pan, use arrow keys to rotate, plus or minus to zoom, R to reset."
       />
 
-      {/* Top-left scientific honesty notice for 3D */}
-      <div className="pointer-events-none absolute left-3 top-3 max-w-[330px] rounded-lg border border-border-strong bg-surface/95 px-3 py-2 text-[11px] text-text-secondary">
-        <div className="flex items-center gap-1.5 font-mono font-semibold text-accent-bright">
-          <span>3D Heightfield (Experimental · Offline)</span>
+      {/* Top-left scientific honesty notice for 3D (collapsible on compact viewports) */}
+      <div className="pointer-events-auto absolute left-2.5 top-2.5 max-w-[260px] rounded-lg border border-border-strong bg-surface/95 px-2.5 py-1.5 text-[11px] text-text-secondary sm:left-3 sm:top-3 sm:max-w-[330px] sm:px-3 sm:py-2">
+        <div className="flex items-center justify-between gap-2 font-mono font-semibold text-accent-bright">
+          <span>3D Heightfield ({exaggeration.toFixed(1)}×)</span>
+          <button
+            type="button"
+            onClick={() => setInfoOpen((v) => !v)}
+            aria-expanded={infoOpen}
+            aria-label="Toggle 3D vertical relief note"
+            className="cursor-pointer rounded p-0.5 text-text-muted hover:text-text-primary sm:hidden"
+          >
+            <Info className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
         </div>
-        <p className="mt-0.5 leading-snug text-text-muted">
+        <p className={`${infoOpen ? 'block' : 'hidden'} mt-0.5 leading-snug text-text-muted sm:block`}>
           Exact 64×64 elevation mesh &amp; mask clipping. Vertical relief is exaggerated{' '}
           <strong className="text-text-primary">{exaggeration.toFixed(1)}×</strong> for legibility —
           does not alter data or improve scientific accuracy. Drag to orbit · Shift-drag to pan.
         </p>
       </div>
 
+      {/* Compact 3D Wind indicator when floating WindCompass is hidden (< xl) */}
+      {dataMode !== 'MODE_B_REAL_CONTEXT' && terrain?.weather[Math.min(currentStep, Math.max(0, terrain.weather.length - 1))] && (
+        <div className="pointer-events-none absolute right-2.5 top-2.5 flex items-center gap-1.5 rounded-lg border border-border-strong bg-surface/95 px-2.5 py-1 font-mono text-[10.5px] text-text-secondary tabular-nums xl:hidden">
+          <Wind className="h-3.5 w-3.5 text-[#64B0E0]" aria-hidden="true" />
+          <span>
+            {terrain.weather[Math.min(currentStep, terrain.weather.length - 1)].wind_speed_m_s.toFixed(1)} m/s →{' '}
+            {compassLabelFromDeg(
+              terrain.weather[Math.min(currentStep, terrain.weather.length - 1)].wind_direction_to_deg,
+            )}
+          </span>
+        </div>
+      )}
+
       {/* Bottom-left compact camera & exaggeration controls */}
-      <div className="absolute bottom-3 left-3 flex flex-wrap items-center gap-2 rounded-lg border border-border-strong bg-surface px-3 py-2 font-mono text-[11px]">
-        <label className="flex items-center gap-2 text-text-muted">
-          <span>Relief {exaggeration.toFixed(1)}×</span>
-          <input
-            type="range"
-            min={1}
-            max={4}
-            step={0.5}
-            value={exaggeration}
-            onChange={(e) => setExaggeration(Number(e.target.value))}
-            aria-label="Vertical exaggeration factor"
-            className="w-20 accent-[#55B7AA]"
-          />
-        </label>
-        <div className="flex items-center gap-1 border-l border-border-subtle pl-2">
+      <div className="absolute bottom-2.5 left-2.5 right-2.5 flex flex-wrap items-center justify-between gap-2 sm:bottom-3 sm:left-3 sm:right-auto">
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border-strong bg-surface/95 px-2.5 py-1.5 font-mono text-[11px] sm:px-3 sm:py-2">
+          <label className="flex items-center gap-1.5 text-text-muted">
+            <span>Relief {exaggeration.toFixed(1)}×</span>
+            <input
+              type="range"
+              min={1}
+              max={4}
+              step={0.5}
+              value={exaggeration}
+              onChange={(e) => setExaggeration(Number(e.target.value))}
+              aria-label="Vertical exaggeration factor"
+              className="w-16 accent-[#55B7AA] sm:w-20"
+            />
+          </label>
+          <div className="flex items-center gap-1 border-l border-border-subtle pl-2">
+            <button
+              type="button"
+              onClick={() => setZoom((z) => Math.max(0.65, Number((z - 0.15).toFixed(2))))}
+              aria-label="Zoom out 3D view"
+              className="cursor-pointer rounded p-1 text-text-secondary hover:bg-elevated hover:text-text-primary"
+            >
+              <ZoomOut className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setZoom((z) => Math.min(2.6, Number((z + 0.15).toFixed(2))))}
+              aria-label="Zoom in 3D view"
+              className="cursor-pointer rounded p-1 text-text-secondary hover:bg-elevated hover:text-text-primary"
+            >
+              <ZoomIn className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setYawDeg(0);
+                setPitchDeg(82);
+                setZoom(1.0);
+                setPan({ x: 0, y: 0 });
+              }}
+              title="Top-down North view"
+              aria-label="Reset to north top-down view"
+              className="flex cursor-pointer items-center gap-1 rounded px-1.5 py-1 text-text-secondary hover:bg-elevated hover:text-text-primary"
+            >
+              <Compass className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>North</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setYawDeg(-32);
+                setPitchDeg(38);
+                setZoom(1.0);
+                setPan({ x: 0, y: 0 });
+              }}
+              title="Reset orbit angle"
+              aria-label="Reset 3D orbit angle"
+              className="cursor-pointer rounded p-1 text-text-secondary hover:bg-elevated hover:text-text-primary"
+            >
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          </div>
           <button
             type="button"
-            onClick={() => setZoom((z) => Math.max(0.65, Number((z - 0.15).toFixed(2))))}
-            aria-label="Zoom out 3D view"
-            className="cursor-pointer rounded p-1 text-text-secondary hover:bg-elevated hover:text-text-primary"
+            onClick={onSwitchTo2D}
+            className="cursor-pointer rounded border border-border-strong bg-elevated px-2 py-0.5 text-text-primary hover:border-accent"
           >
-            <ZoomOut className="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setZoom((z) => Math.min(2.6, Number((z + 0.15).toFixed(2))))}
-            aria-label="Zoom in 3D view"
-            className="cursor-pointer rounded p-1 text-text-secondary hover:bg-elevated hover:text-text-primary"
-          >
-            <ZoomIn className="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setYawDeg(0);
-              setPitchDeg(82);
-              setZoom(1.0);
-              setPan({ x: 0, y: 0 });
-            }}
-            title="Top-down North view"
-            aria-label="Reset to north top-down view"
-            className="flex cursor-pointer items-center gap-1 rounded px-1.5 py-1 text-text-secondary hover:bg-elevated hover:text-text-primary"
-          >
-            <Compass className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>North</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setYawDeg(-32);
-              setPitchDeg(38);
-              setZoom(1.0);
-              setPan({ x: 0, y: 0 });
-            }}
-            title="Reset orbit angle"
-            aria-label="Reset 3D orbit angle"
-            className="cursor-pointer rounded p-1 text-text-secondary hover:bg-elevated hover:text-text-primary"
-          >
-            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+            2D
           </button>
         </div>
-        <button
-          type="button"
-          onClick={onSwitchTo2D}
-          className="cursor-pointer rounded border border-border-strong bg-elevated px-2 py-0.5 text-text-primary hover:border-accent"
-        >
-          Back to 2D
-        </button>
+
+        {hoverCell && terrain && (
+          <div className="pointer-events-none rounded-md border border-border-strong bg-surface/95 px-2.5 py-1 font-mono text-[11px] text-text-secondary tabular-nums sm:hidden">
+            r{hoverCell[0]}, c{hoverCell[1]} ·{' '}
+            {(() => {
+              const elevVal = terrain.layers.elevation_m[hoverCell[0] * terrain.grid.cols + hoverCell[1]];
+              return Number.isFinite(elevVal) ? `${elevVal.toFixed(0)} m` : 'N/A';
+            })()}
+          </div>
+        )}
       </div>
 
       {hoverCell && terrain && (
-        <div className="pointer-events-none absolute bottom-3 right-3 rounded-md border border-border-strong bg-surface px-2.5 py-1 font-mono text-[11px] text-text-secondary tabular-nums">
+        <div className="pointer-events-none absolute bottom-3 right-3 hidden rounded-md border border-border-strong bg-surface px-2.5 py-1 font-mono text-[11px] text-text-secondary tabular-nums sm:block">
           r{hoverCell[0]}, c{hoverCell[1]} ·{' '}
-          {terrain.layers.elevation_m[hoverCell[0] * terrain.grid.cols + hoverCell[1]].toFixed(0)} m
+          {(() => {
+            const elevVal = terrain.layers.elevation_m[hoverCell[0] * terrain.grid.cols + hoverCell[1]];
+            return Number.isFinite(elevVal) ? `${elevVal.toFixed(0)} m` : 'N/A';
+          })()}
         </div>
       )}
     </div>

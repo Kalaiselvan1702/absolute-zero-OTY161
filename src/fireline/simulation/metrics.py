@@ -57,6 +57,12 @@ class SimulationMetrics:
     simulated_suppressed_area_ha: float = 0.0
     suppression_capacity_consumed_units: float = 0.0
     targets_suppressed_count: int = 0
+    potential_firebrand_events: int = 0
+    successful_landings: int = 0
+    successful_spot_ignitions: int = 0
+    failed_ignition_attempts: int = 0
+    spot_fires_across_water: int = 0
+    spot_fires_across_non_burnable: int = 0
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -73,6 +79,12 @@ class SimulationMetrics:
                 self.suppression_capacity_consumed_units, 4
             ),
             "targets_suppressed_count": self.targets_suppressed_count,
+            "potential_firebrand_events": self.potential_firebrand_events,
+            "successful_landings": self.successful_landings,
+            "successful_spot_ignitions": self.successful_spot_ignitions,
+            "failed_ignition_attempts": self.failed_ignition_attempts,
+            "spot_fires_across_water": self.spot_fires_across_water,
+            "spot_fires_across_non_burnable": self.spot_fires_across_non_burnable,
             "initial_fuel_mass_kg": round(self.initial_fuel_mass_kg, 2),
             "initial_fuel_mass_tonnes": round(self.initial_fuel_mass_tonnes, 4),
             "fuel_consumed_mass_kg": round(self.fuel_consumed_mass_kg, 2),
@@ -107,6 +119,12 @@ def compute_simulation_metrics(
     model_label: str,
     suppression_capacity_consumed_units: float = 0.0,
     targets_suppressed_count: int = 0,
+    potential_firebrand_events: int = 0,
+    successful_landings: int = 0,
+    successful_spot_ignitions: int = 0,
+    failed_ignition_attempts: int = 0,
+    spot_fires_across_water: int = 0,
+    spot_fires_across_non_burnable: int = 0,
 ) -> SimulationMetrics:
     """Compute mass-consistent metrics strictly from initial/final states and records."""
     burning = final_state.burning_count
@@ -169,4 +187,10 @@ def compute_simulation_metrics(
         simulated_suppressed_area_ha=suppressed_area_ha,
         suppression_capacity_consumed_units=float(suppression_capacity_consumed_units),
         targets_suppressed_count=int(targets_suppressed_count),
+        potential_firebrand_events=int(potential_firebrand_events),
+        successful_landings=int(successful_landings),
+        successful_spot_ignitions=int(successful_spot_ignitions),
+        failed_ignition_attempts=int(failed_ignition_attempts),
+        spot_fires_across_water=int(spot_fires_across_water),
+        spot_fires_across_non_burnable=int(spot_fires_across_non_burnable),
     )

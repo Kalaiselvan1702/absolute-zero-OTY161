@@ -2,6 +2,9 @@ import type { ProvenanceKind, UnitStatus } from '../types/fireline';
 
 export type RGB = [number, number, number];
 
+/** Neutral slate RGB used when a cell value is NaN/unavailable (never coerced to 0 or max). */
+export const UNAVAILABLE_CELL_RGB: RGB = [32, 38, 46];
+
 export function lerpRgb(a: RGB, b: RGB, t: number): RGB {
   const c = Math.max(0, Math.min(1, t));
   return [
@@ -12,6 +15,7 @@ export function lerpRgb(a: RGB, b: RGB, t: number): RGB {
 }
 
 export function sampleRamp(stops: Array<[number, RGB]>, t: number): RGB {
+  if (!Number.isFinite(t)) return UNAVAILABLE_CELL_RGB;
   const c = Math.max(0, Math.min(1, t));
   for (let i = 0; i < stops.length - 1; i++) {
     const [t0, c0] = stops[i];
@@ -211,5 +215,12 @@ export const PROVENANCE_STYLES: Record<
     border: 'border-[#465664]',
     label: 'UNKNOWN',
     glyph: '?',
+  },
+  UNAVAILABLE: {
+    bg: 'bg-[#202C36]',
+    text: 'text-[#B8C6D0]',
+    border: 'border-[#5A6E7F]',
+    label: 'UNAVAILABLE',
+    glyph: '⊘',
   },
 };

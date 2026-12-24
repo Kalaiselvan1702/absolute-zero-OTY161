@@ -32,7 +32,11 @@ from fireline.contracts.weather import wind_from_deg_to_enu_vector
 from fireline.agents.pathfinding import compute_single_source_routes, find_shortest_path
 from fireline.agents.suppression import resolve_cell_suppression_interval
 from fireline.agents.targets import find_burning_targets, find_engagement_cells
-from fireline.agents.traversability import TraversabilityGrid, build_traversability_grid
+from fireline.agents.traversability import (
+    TraversabilityGrid,
+    build_traversability_grid,
+    get_static_traversability_components,
+)
 from fireline.contracts.dataset import FirelineDataset
 from fireline.contracts.units import UnitStatus
 from fireline.optimization._identity import compute_full_checkpoint_state_digest
@@ -154,12 +158,25 @@ def _candidate_id_from_signature(sig: CandidateSignature) -> str:
 
 def _count_unburned_moore_neighbors(cell_state: np.ndarray, row: int, col: int) -> int:
     rows, cols = cell_state.shape
-    r0 = max(0, row - 1)
-    r1 = min(rows, row + 2)
-    c0 = max(0, col - 1)
-    c1 = min(cols, col + 2)
-    window = cell_state[r0:r1, c0:c1]
-    return int((window == int(CellState.UNBURNED)).sum())
+    unburned_code = int(CellState.UNBURNED)
+    nb_code = int(CellState.NON_BURNABLE)
+    count = 0
+    for dr in (-1, 0, 1):
+        for dc in (-1, 0, 1):
+            if dr == 0 and dc == 0:
+                continue
+            nr, nc = row + dr, col + dc
+            if not (0 <= nr < rows and 0 <= nc < cols):
+                continue
+            if abs(dr) == 1 and abs(dc) == 1:
+                if (
+                    int(cell_state[row, nc]) == nb_code
+                    or int(cell_state[nr, col]) == nb_code
+                ):
+                    continue
+            if int(cell_state[nr, nc]) == unburned_code:
+                count += 1
+    return count
 
 
 def _target_asset_threat_details(
@@ -475,12 +492,21 @@ def generate_candidate_plans(
     ineligible_reasons: dict[str, str] = {}
     for uid in sorted(agents):
         u = agents[uid]
+        prof = getattr(u.spec, "resource_profile", None)
+        lpu = prof.capabilities.litres_per_suppression_unit if prof is not None else None
         if u.status != UnitStatus.AVAILABLE:
             ineligible_reasons[uid] = f"STATUS_{u.status.value}"
         elif u.remaining_cooldown_minutes > _EPS:
             ineligible_reasons[uid] = "UNIT_IN_COOLDOWN"
         elif u.remaining_capacity_units < min_cap:
             ineligible_reasons[uid] = "INSUFFICIENT_REMAINING_CAPACITY"
+        elif (
+            u.water_tank_capacity_litres is not None
+            and u.remaining_water_litres is not None
+            and u.remaining_water_litres <= _EPS
+            and lpu is not None
+        ):
+            ineligible_reasons[uid] = "WATER_TANK_EMPTY_REQUIRES_REFILL"
         else:
             eligible_units.append(u)
     eligible_unit_ids = tuple(u.unit_id for u in eligible_units)
@@ -661,23 +687,21 @@ def generate_candidate_plans(
     enforce_solo_burnout = not (dcfg.allow_multi_unit_same_target and max_per_target >= 2)
     considered_actions = len(eligible_units)  # IDLE action per eligible unit
 
+    rows_g, cols_g = dataset.grid.shape
+    eng_r = dcfg.engagement_range_cells
     for u in eligible_units:
         other_occupied = (
             set() if allow_same_occ else (reserved_cells - {u.position})
         )
         occ_frozen = frozenset(other_occupied)
+        base_trav, comp_labels = get_static_traversability_components(
+            dataset,
+            unit_constraints=u.movement_constraints,
+            policy=validator_ctrl.config.traversability,
+        )
+        u_comp = int(comp_labels[u.position]) if bool(base_trav[u.position]) else 0
         trav_key = (u.movement_constraints, occ_frozen)
         trav_indirect = trav_cache.get(trav_key)
-        if trav_indirect is None:
-            trav_indirect = build_traversability_grid(
-                dataset,
-                unit_constraints=u.movement_constraints,
-                policy=validator_ctrl.config.traversability,
-                active_fire_mask=active_fire_mask,
-                occupied_cells=other_occupied,
-                allowed_goal_cells=(),
-            )
-            trav_cache[trav_key] = trav_indirect
 
         target_eng_map: dict[tuple[int, int], tuple[tuple[tuple[int, int], float], ...]] = {}
         indirect_goals_set: set[tuple[int, int]] = set()
@@ -688,6 +712,23 @@ def generate_candidate_plans(
                 req_e = float(req_effort_map.get(fc, 0.0))
                 if u.remaining_capacity_units * u.suppression_effectiveness < req_e - _EPS:
                     continue
+            if u_comp > 0:
+                r0 = max(0, fc[0] - eng_r)
+                r1 = min(rows_g, fc[0] + eng_r + 1)
+                c0 = max(0, fc[1] - eng_r)
+                c1 = min(cols_g, fc[1] + eng_r + 1)
+                if not bool((comp_labels[r0:r1, c0:c1] == u_comp).any()):
+                    continue
+            if trav_indirect is None:
+                trav_indirect = build_traversability_grid(
+                    dataset,
+                    unit_constraints=u.movement_constraints,
+                    policy=validator_ctrl.config.traversability,
+                    active_fire_mask=active_fire_mask,
+                    occupied_cells=other_occupied,
+                    allowed_goal_cells=(),
+                )
+                trav_cache[trav_key] = trav_indirect
             eng_list: tuple[tuple[tuple[int, int], float], ...] = ()
             if dcfg.engagement_range_cells > 0:
                 eng_list = find_engagement_cells(
@@ -700,9 +741,16 @@ def generate_candidate_plans(
                     unit_position=u.position,
                 )
             if eng_list:
-                target_eng_map[fc] = eng_list
-                for ecell, _ in eng_list:
-                    indirect_goals_set.add(ecell)
+                filt_eng = (
+                    tuple((ecell, d_m) for ecell, d_m in eng_list if int(comp_labels[ecell]) == u_comp)
+                    if u_comp > 0
+                    else eng_list
+                )
+                if filt_eng:
+                    target_eng_map[fc] = filt_eng
+                    for ecell, _ in filt_eng:
+                        indirect_goals_set.add(ecell)
+                    continue
             elif allow_direct:
                 if u.movement_constraints.allow_active_fire_traversal:
                     trav_direct = trav_indirect
@@ -935,6 +983,25 @@ def generate_candidate_plans(
         )
         for d in _canonical_sort_decisions(anchor_nearest.decisions)
     ]
+    feasible_anchor_actions: list[_UnitAction] = []
+    if enforce_solo_burnout:
+        for act in anchor_nearest_actions:
+            u_act = agents[act.unit_id]
+            req_e_a = float(req_effort_map.get(act.fire_cell, 0.0))
+            cur_e_a = float(validator_ctrl.suppression_effort[act.fire_cell[0], act.fire_cell[1]])
+            if is_solo_action_burnout_feasible(
+                elapsed_minutes=elapsed_start,
+                eta_minutes=float(act.route.estimated_travel_minutes),
+                remaining_effort_units=max(0.0, req_e_a - cur_e_a),
+                remaining_capacity_units=float(u_act.remaining_capacity_units),
+                suppression_rate_units_per_min=float(u_act.suppression_rate_units_per_min),
+                suppression_effectiveness=float(u_act.suppression_effectiveness),
+                burnout_elapsed_minutes=burnout_map.get(act.fire_cell),
+                safety_margin_min=DEFAULT_BURNOUT_SAFETY_MARGIN_MIN,
+            ):
+                feasible_anchor_actions.append(act)
+    else:
+        feasible_anchor_actions = list(anchor_nearest_actions)
 
     if not eligible_units or not selected_targets or reachable_pairs == 0 or not any(unit_actions.values()):
         coalition_gen_sigs: set[CandidateSignature] = set()
@@ -997,6 +1064,21 @@ def generate_candidate_plans(
                     ),
                 ),
             ]
+            if strategic_priorities is not None:
+                priority_orders.append(
+                    (
+                        "greedy_corridor_sealing",
+                        sorted(
+                            selected_targets,
+                            key=lambda fc: (
+                                -round(float(strategic_priorities.get(fc, 0.0)), 6),
+                                -round(spread_risk_map[fc], 6),
+                                fc[0],
+                                fc[1],
+                            ),
+                        ),
+                    )
+                )
             for method_name, t_order in priority_orders:
                 g_claims = dict(base_target_claims)
                 g_res = dict(base_reserved_eng)
@@ -1282,30 +1364,41 @@ def generate_candidate_plans(
                             )
                         )
 
-        # 3. Hold-idle / reserve variants from NearestFeasible anchor.
-        if cfg.enable_hold_idle_variants and len(anchor_nearest_actions) >= 1:
-            for idx in range(len(anchor_nearest_actions)):
-                reduced = tuple(a for j, a in enumerate(anchor_nearest_actions) if j != idx)
+        # 3. Hold-idle / reserve variants from burnout-feasible subset of NearestFeasible anchor.
+        if cfg.enable_hold_idle_variants and len(feasible_anchor_actions) >= 1:
+            if len(feasible_anchor_actions) < len(anchor_nearest_actions):
+                full_feas_tup = tuple(sorted(feasible_anchor_actions, key=lambda a: a.unit_id))
+                raw_candidates.append(
+                    _RawCandidate(
+                        plan=_plan_from_actions(full_feas_tup),
+                        category=CandidateCategory.RESERVE_HOLD_IDLE_VARIANT,
+                        method="reserve_burnout_filtered_anchor",
+                        is_anchor=False,
+                        heuristic_score=_score_actions(full_feas_tup),
+                    )
+                )
+            for idx in range(len(feasible_anchor_actions)):
+                reduced = tuple(a for j, a in enumerate(feasible_anchor_actions) if j != idx)
                 if not reduced:
                     continue
                 raw_candidates.append(
                     _RawCandidate(
                         plan=_plan_from_actions(reduced),
                         category=CandidateCategory.RESERVE_HOLD_IDLE_VARIANT,
-                        method=f"reserve_hold_idle_{anchor_nearest_actions[idx].unit_id}",
+                        method=f"reserve_hold_idle_{feasible_anchor_actions[idx].unit_id}",
                         is_anchor=False,
                         heuristic_score=_score_actions(reduced),
                     )
                 )
 
-        # 4. Alternative engagement-cell variants from NearestFeasible anchor.
-        if cfg.enable_alternative_engagement_variants and anchor_nearest_actions:
-            for idx, base_a in enumerate(anchor_nearest_actions):
+        # 4. Alternative engagement-cell variants from burnout-feasible subset of NearestFeasible anchor.
+        if cfg.enable_alternative_engagement_variants and feasible_anchor_actions:
+            for idx, base_a in enumerate(feasible_anchor_actions):
                 alts = unit_target_actions.get((base_a.unit_id, base_a.fire_cell), ())
                 for alt_a in alts:
                     if alt_a.engagement_cell == base_a.engagement_cell:
                         continue
-                    others = [a for j, a in enumerate(anchor_nearest_actions) if j != idx]
+                    others = [a for j, a in enumerate(feasible_anchor_actions) if j != idx]
                     tmp_claims = dict(base_target_claims)
                     tmp_res = dict(base_reserved_eng)
                     for o in others:

@@ -11,17 +11,27 @@ export function decodeRleU8(rle: number[], totalLen: number): Uint8Array {
   return out;
 }
 
-/** Decode nullable numeric array into Float32Array (NaN for null). */
-export function toFloat32(arr: (number | null)[]): Float32Array {
+/** Decode nullable numeric array into Float32Array (NaN for null/undefined/non-finite). */
+export function toFloat32(arr: (number | null)[] | null | undefined): Float32Array {
+  if (!Array.isArray(arr)) return new Float32Array(0);
   const out = new Float32Array(arr.length);
   for (let i = 0; i < arr.length; i++) {
     const v = arr[i];
-    out[i] = v === null || v === undefined ? NaN : v;
+    out[i] = typeof v === 'number' && Number.isFinite(v) ? v : NaN;
   }
   return out;
 }
 
-/** Compute finite min/max range of a Float32Array. */
+/** Return true if an array-like numeric buffer contains at least one finite value. */
+export function hasFiniteValues(arr: ArrayLike<number> | null | undefined): boolean {
+  if (!arr) return false;
+  for (let i = 0; i < arr.length; i++) {
+    if (Number.isFinite(arr[i])) return true;
+  }
+  return false;
+}
+
+/** Compute finite min/max range of a Float32Array, or [NaN, NaN] when none are finite. */
 export function finiteRange(arr: Float32Array): [number, number] {
   let min = Infinity;
   let max = -Infinity;
@@ -32,7 +42,7 @@ export function finiteRange(arr: Float32Array): [number, number] {
       if (v > max) max = v;
     }
   }
-  if (!Number.isFinite(min) || !Number.isFinite(max)) return [0, 1];
+  if (!Number.isFinite(min) || !Number.isFinite(max)) return [NaN, NaN];
   return [min, max === min ? min + 1 : max];
 }
 
@@ -141,5 +151,6 @@ export function getProvenanceSummary(mode: DataModeId): ProvenanceSummary {
 export function formatCompletionReason(raw: string): string {
   if (raw === 'EXTINGUISHED_NO_ACTIVE_FIRE') return 'no active fire remaining';
   if (raw === 'HORIZON_REACHED') return 'horizon reached';
+  if (raw === 'WEATHER_INPUT_EXHAUSTED') return 'weather inputs exhausted (paused cleanly)';
   return raw.replace(/_/g, ' ').toLowerCase();
 }

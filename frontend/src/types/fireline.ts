@@ -5,6 +5,7 @@ export type ProvenanceKind =
   | 'DERIVED'
   | 'ESTIMATED'
   | 'UNKNOWN'
+  | 'UNAVAILABLE'
   | 'EVALUATION_ONLY';
 export type FindingSeverity = 'INFO' | 'WARNING' | 'ERROR';
 
@@ -224,6 +225,8 @@ export interface BlackoutSnapshotPayload {
   is_blind_scenario: boolean;
   readiness_status: string;
   current_state_readiness: string;
+  calibration_status?: string;
+  protected_region_vuln_exposure?: string | null;
   model_version: string;
   pipeline_sha256: string;
   replay_provenance_id: string;
@@ -272,6 +275,26 @@ export interface WeatherStep {
   precipitation_mm_per_10min: number;
 }
 
+export type ResourceCategory =
+  | 'ABSTRACT_LEGACY_UNIT'
+  | 'GROUND_CREW'
+  | 'FIRE_ENGINE'
+  | 'WATER_TENDER'
+  | 'SPECIALIST_SUPPRESSION_TEAM'
+  | 'CUSTOM_SUPPRESSION_RESOURCE';
+
+export type ResourceLifecycleState =
+  | 'AVAILABLE'
+  | 'MOBILISING'
+  | 'TRAVELLING'
+  | 'ASSIGNED'
+  | 'SUPPRESSING'
+  | 'RETURNING'
+  | 'REFILLING'
+  | 'COOLDOWN'
+  | 'RECOVERING'
+  | 'UNAVAILABLE';
+
 export interface UnitSpec {
   unit_id: string;
   row: number;
@@ -281,10 +304,21 @@ export interface UnitSpec {
   suppression_rate_units_per_min: number;
   cooldown_minutes: number;
   initial_status: UnitStatus;
-  partition: 'WEST' | 'EAST';
+  lifecycle_state?: ResourceLifecycleState;
+  partition: string;
   starts_on_non_burnable: boolean;
   landcover_code: number;
   operating_profile_provenance: string;
+  resource_category?: ResourceCategory;
+  is_abstract_legacy?: boolean;
+  personnel_headcount?: number | null;
+  crew_id?: string | null;
+  apparatus_id?: string | null;
+  apparatus_type?: string | null;
+  water_tank_capacity_litres?: number | null;
+  remaining_water_litres?: number | null;
+  supported_task_categories?: string[];
+  unknown_capabilities?: string[];
 }
 
 export interface UnitSnapshot {
@@ -292,6 +326,14 @@ export interface UnitSnapshot {
   row: number;
   col: number;
   status: UnitStatus;
+  lifecycle_state?: ResourceLifecycleState;
+  resource_category?: ResourceCategory;
+  is_abstract_legacy?: boolean;
+  personnel_headcount?: number | null;
+  apparatus_id?: string | null;
+  apparatus_type?: string | null;
+  water_tank_capacity_litres?: number | null;
+  remaining_water_litres?: number | null;
   remaining_capacity_units: number;
   total_capacity_units: number;
   remaining_cooldown_minutes: number;
@@ -354,6 +396,9 @@ export interface SimulationRun {
   completion_reason: string;
   steps_executed: number;
   dispatch_checkpoint_step?: number;
+  calibration_status?: string;
+  protected_region_vuln_exposure?: string | null;
+  asset_exposure_status?: string | null;
   final_metrics: {
     burning_cells: number;
     burned_cells: number;
@@ -426,6 +471,8 @@ export interface OptimizationResult {
   effective_cost_tier_enabled: boolean;
   spread_model_crn_mode: string;
   follow_on_policy_name: string;
+  calibration_status?: string;
+  protected_region_vuln_exposure?: string | null;
   limitations: string[];
   warnings: string[];
   ranked_candidates: RankedCandidate[];
@@ -468,18 +515,23 @@ export interface ScenarioData {
   ignitions: IgnitionSpec[];
   wind_shift_step: number | null;
   source: 'LIVE_PYTHON_BACKEND' | 'PYTHON_ENGINE_EXPORT';
+  calibration_status?: string;
+  protected_region_vuln_exposure?: string | null;
   runs: SimulationRun[];
+  hcmapc?: HcmapcComparisonArm | null;
   optimization: OptimizationResult | null;
 }
 
 export interface LayerProvenanceRow {
   name: string;
   kind: ProvenanceKind;
+  provenance?: ProvenanceKind | string;
   source_name: string;
   units: string;
   native_resolution: string;
   nodata_pct: number | null;
   coverage_pct: number | null;
+  coverage_status?: 'MEASURED' | 'ESTIMATED' | 'UNAVAILABLE';
   limitations: string;
 }
 
@@ -522,8 +574,17 @@ export interface TerrainPayloadRaw {
   risk_active_weights: Record<string, number>;
   risk_missing_features: Record<string, string>;
   vulnerability_semantics: string;
+  calibration_status?: string;
+  protected_region_vuln_exposure?: string | null;
   weather: WeatherStep[];
   units: UnitSpec[];
+  resource_catalogue_summary?: Record<string, unknown>;
+  logistics?: {
+    configured: boolean;
+    depots: Array<Record<string, unknown>>;
+    water_sources: Array<Record<string, unknown>>;
+    water_access_points: Array<Record<string, unknown>>;
+  };
   layer_provenance: LayerProvenanceRow[];
   validation_findings: ValidationFinding[];
 }
@@ -661,7 +722,13 @@ export interface Mission01Evidence {
   mission01_compliance_matrix: ComplianceMatrixRow[];
 }
 
-export type SimulationSessionStatus = 'READY' | 'RUNNING' | 'PAUSED' | 'COMPLETED' | 'FAILED';
+export type SimulationSessionStatus =
+  | 'READY'
+  | 'RUNNING'
+  | 'PAUSED'
+  | 'PAUSED_WEATHER_UNAVAILABLE'
+  | 'COMPLETED'
+  | 'FAILED';
 
 export interface BackendHealthPayload {
   status: string;
@@ -699,6 +766,323 @@ export interface BackendHealthPayload {
   };
 }
 
+export type PolicyMode =
+  | 'rolling_horizon'
+  | 'rolling_horizon_fixed'
+  | 'adaptive_multi_agent'
+  | 'dispatch_from_checkpoint'
+  | 'nearest_feasible'
+  | 'risk_aware_dispatch'
+  | 'no_new_dispatch'
+  | 'hcmapc'
+  | 'cooperative_predictive';
+
+export type VerifiedExtinctionStatus =
+  | 'ACTIVE'
+  | 'SUPPRESSED'
+  | 'CONTAINED'
+  | 'RESIDUAL_BURNING'
+  | 'MOP_UP'
+  | 'VERIFIED_EXTINCTION'
+  | 'RESOURCE_LIMITED'
+  | 'UNREACHABLE'
+  | 'UNSAFE_TO_ATTACK'
+  | 'HORIZON_REACHED'
+  | 'WEATHER_INPUT_EXHAUSTED';
+
+export type SyntheticReservesStatus =
+  | 'SYNTHETIC_UNCALIBRATED_ACTIVE'
+  | 'UNAVAILABLE'
+  | 'DISABLED'
+  | 'NOT_APPLICABLE';
+
+export interface HcmapcFleetInventoryLedger {
+  total_configured: number;
+  initial_active: number;
+  deployable_reserves: number;
+  mobilising: number;
+  travelling: number;
+  committed: number;
+  unavailable: number;
+  fatigued_resting: number;
+  refilling_maintenance: number;
+  unfulfilled_external_requests: number;
+  by_resource_category: Record<string, number>;
+  resource_ids_by_bucket: Record<string, string[]>;
+}
+
+export interface HcmapcOperationalCosts {
+  personnel_hours: number;
+  apparatus_hours: number;
+  water_consumed_litres: number;
+  water_replenished_litres: number;
+  mobilisation_cost: number;
+  travel_distance_m: number;
+  idle_steps: number;
+  total_capacity_consumed_units: number;
+  overdeployment_waste_units: number;
+  total_estimated_cost: number;
+}
+
+export interface HcmapcSessionSummary {
+  verified_extinction_status: VerifiedExtinctionStatus;
+  terminal_status: IncidentTerminalStatus;
+  synthetic_reserves_status?: SyntheticReservesStatus | string;
+  fleet_inventory_ledger: HcmapcFleetInventoryLedger;
+  operational_costs: HcmapcOperationalCosts;
+}
+
+export interface HcmapcComparisonArm extends SimulationRun {
+  synthetic_reserves_status?: SyntheticReservesStatus | string;
+  verified_extinction_status?: VerifiedExtinctionStatus;
+  terminal_status?: IncidentTerminalStatus;
+  extinction_verified?: boolean;
+  extinction_step?: number | null;
+  extinction_elapsed_minutes?: number | null;
+  operational_costs?: HcmapcOperationalCosts;
+  final_ledger?: HcmapcFleetInventoryLedger;
+}
+
+export interface HcmapcRefillState {
+  is_refilling: boolean;
+  refill_remaining_minutes: number;
+  water_access_id: string | null;
+  water_source_id: string | null;
+}
+
+export interface HcmapcActiveUnit {
+  unit_id: string;
+  category: ResourceCategory | string;
+  apparatus_type: string | null;
+  status: UnitStatus;
+  lifecycle_state: ResourceLifecycleState | string;
+  location_kind: string;
+  is_reserve_mobilised: boolean;
+  depot_id: string | null;
+  coordinates: [number, number];
+  row: number;
+  col: number;
+  planned_route: [number, number][];
+  destination: [number, number] | null;
+  target_fire_cell: [number, number] | null;
+  distance_remaining_m: number | null;
+  effective_speed_mps: number | null;
+  dispatch_step: number | null;
+  eta_step: number | null;
+  actual_arrival_step: number | null;
+  current_tactic: string;
+  task_id: string | null;
+  is_coalition_member: boolean;
+  fatigue_fraction: number | null;
+  water_remaining_litres: number | null;
+  water_capacity_litres: number | null;
+  refill_state: HcmapcRefillState;
+  remaining_capacity_units: number | null;
+  total_capacity_units: number | null;
+  remaining_cooldown_minutes: number | null;
+}
+
+export interface HcmapcShortfallReport {
+  request_id: string;
+  requested_step: number;
+  target_cell: [number, number];
+  requested_count: number;
+  fulfilled_count: number;
+  shortfall: number;
+  missing_category: string;
+  estimated_lead_time_min: number | null;
+  infeasible_reason: string;
+  dataset_status: string;
+  provenance_note: string;
+}
+
+export interface HcmapcResourceShortfall {
+  has_shortfall: boolean;
+  unfulfilled_external_requests: number;
+  unclaimed_tasks_count: number;
+  synthetic_reserves_status: SyntheticReservesStatus | string;
+  refusal_reason: string | null;
+  shortfall_reports: HcmapcShortfallReport[];
+}
+
+export interface HcmapcHorizonSnapshot {
+  horizon_minutes: number;
+  horizon_steps: number;
+  available: boolean;
+  unavailable_reason: string | null;
+  predicted_perimeter_count: number;
+  predicted_perimeter_cells: [number, number][];
+  predicted_newly_ignited_count: number;
+  predicted_burning_count: number;
+  predicted_burning_cells?: [number, number][];
+  predicted_affected_area_ha: number;
+  predicted_affected_area_ha_std: number;
+  predicted_new_ignited_area_ha: number;
+  predicted_new_ignited_area_ha_std: number;
+  expected_perimeter_growth_ha_per_step: number;
+  head_fire_cells: [number, number][];
+  flank_fire_cells: [number, number][];
+  rear_fire_cells: [number, number][];
+  spot_fire_risk_cells: [number, number][];
+  high_risk_corridor_cells: [number, number][];
+  wind_to_vector_drow_dcol: [number, number] | null;
+  spread_vector_drow_dcol: [number, number];
+}
+
+export interface HcmapcSpotFireRiskCell {
+  cell: [number, number];
+  source_cell: [number, number];
+  distance_m: number;
+  water_crossing: boolean;
+  water_gap_m: number;
+  source_intensity_kw_per_m: number;
+  transport_likelihood: number;
+  ember_viability: number;
+  ignition_probability: number;
+  combined_risk: number;
+  spotting_enabled_in_model: boolean;
+}
+
+export interface HcmapcInterceptionOpportunity {
+  unit_id: string;
+  unit_category: string;
+  target_cell: [number, number];
+  engagement_cell: [number, number];
+  sector_role: string | null;
+  safe_and_feasible: boolean;
+  rejection_reasons: string[];
+  predicted_fire_arrival_minutes: number;
+  predicted_arrival_std_minutes: number;
+  conservative_arrival_minutes: number;
+  resource_eta_minutes: number;
+  route_distance_m: number;
+  setup_overhead_minutes: number;
+  suppression_work_minutes: number;
+  setup_duration_minutes: number;
+  remaining_intervention_window_minutes: number;
+  conservative_intervention_window_minutes: number;
+  required_effort_units: number;
+  predicted_intensity_kw_per_m: number;
+  unit_max_intensity_kw_per_m: number | null;
+  intensity_compatible: boolean;
+  approach_safe: boolean;
+  is_anchored: boolean;
+  anchor_barrier_count: number;
+  anchor_types: string[];
+  ignition_probability: number;
+  expected_downwind_spread_prevented_ha: number;
+  interception_score: number;
+}
+
+export interface HcmapcPredictedFireFronts {
+  available: boolean;
+  reason?: string;
+  causal_mode: string;
+  decision_step: number;
+  observed_cells: {
+    burning: [number, number][];
+    burned: [number, number][];
+    suppressed: [number, number][];
+    burning_count: number;
+    burned_count: number;
+    suppressed_count: number;
+    affected_area_ha: number;
+  };
+  horizons: Record<string, HcmapcHorizonSnapshot>;
+  expected_perimeter_growth_ha_per_step: number;
+  spread_uncertainty: Record<string, unknown> | null;
+  spot_fire_risk_cells: HcmapcSpotFireRiskCell[];
+  sectors: Array<Record<string, unknown>>;
+  interception_opportunities: {
+    safe_opportunities: HcmapcInterceptionOpportunity[];
+    rejected_count: number;
+    recommended_assignments_by_unit: Record<string, HcmapcInterceptionOpportunity>;
+    unassigned_unit_reasons: Record<string, string>;
+  };
+}
+
+export interface HcmapcTask {
+  task_id: string;
+  fire_cell: [number, number];
+  sector_id: string;
+  sector_type: string;
+  tactic: string;
+  required_effort_units: number;
+  remaining_effort_units: number;
+  burnout_elapsed_min: number | null;
+  predicted_intensity_kw_per_m: number;
+  downstream_spread_cells: number;
+  is_spot: boolean;
+  priority_score: number;
+  merged_cells?: [number, number][];
+  status: string;
+}
+
+export interface HcmapcEvaluatedPackage {
+  package_id: string;
+  initial_units_count: number;
+  reserves_mobilised_count: number;
+  extinction_verified: boolean;
+  verified_status: VerifiedExtinctionStatus | string;
+  terminal_status: IncidentTerminalStatus | string;
+  total_estimated_cost: number;
+  total_configured: number;
+}
+
+export interface HcmapcMinimumFeasibleFleet {
+  feasible: boolean;
+  selected_package_id: string | null;
+  evaluated_packages: HcmapcEvaluatedPackage[];
+  shortfalls: HcmapcShortfallReport[];
+  synthetic_uncalibrated: boolean;
+  not_global_optimum_proof: true;
+  optimality_scope: string;
+  calibration_status: string;
+}
+
+export interface HcmapcStatePayload {
+  source: 'LIVE_PYTHON_BACKEND';
+  session_id: string;
+  scenario_id: string;
+  dataset_id: string;
+  policy_mode: PolicyMode | string;
+  hcmapc_active: boolean;
+  status: SimulationSessionStatus;
+  current_step: number;
+  elapsed_minutes: number;
+  completed: boolean;
+  completion_reason: string;
+  detection_delay_steps: number;
+  incident_detected: boolean;
+  earliest_detection_step: number | null;
+  use_synthetic_reserves_requested: boolean;
+  use_synthetic_reserves_active: boolean;
+  synthetic_reserves_status: SyntheticReservesStatus | string;
+  synthetic_reserves_refused_reason: string | null;
+  verified_extinction_status: VerifiedExtinctionStatus;
+  terminal_status: IncidentTerminalStatus;
+  extinction_verified: boolean;
+  pending_ignitions_remaining: number;
+  fleet_inventory_ledger: HcmapcFleetInventoryLedger;
+  active_units: HcmapcActiveUnit[];
+  mobilisation_requests: Array<Record<string, unknown>>;
+  refill_requests: Array<Record<string, unknown>>;
+  resource_demand: Record<string, unknown> | null;
+  resource_shortfall: HcmapcResourceShortfall;
+  predicted_fire_fronts: HcmapcPredictedFireFronts;
+  active_tasks: HcmapcTask[];
+  coalition_cells: [number, number][];
+  operational_costs: HcmapcOperationalCosts;
+  minimum_feasible_fleet: HcmapcMinimumFeasibleFleet | null;
+  disclosure_metadata: {
+    calibration_status: string;
+    asset_exposure_status: string;
+    protected_region_vuln_exposure: string;
+    not_global_optimum_proof: boolean;
+    limitations: string[];
+  };
+}
+
 export interface SimulationSessionPayload {
   source: 'LIVE_PYTHON_BACKEND';
   session_id: string;
@@ -707,11 +1091,27 @@ export interface SimulationSessionPayload {
   dataset_id: string;
   dataset_identity: DatasetIdentity;
   seed: number;
-  policy_mode: string;
+  policy_mode: PolicyMode | string;
   status: SimulationSessionStatus;
   current_step: number;
   steps_completed: number;
   total_steps: number;
+  operational_horizon_steps?: number;
+  max_operational_horizon_steps?: number;
+  weather_continuation_policy?: string | null;
+  weather_missing_report?: Record<string, unknown> | null;
+  weather_coverage?: WeatherCoverageSummary | null;
+  pause_reason?: string | null;
+  terminal_status?: IncidentTerminalStatus | null;
+  terminal_reason_detail?: string | null;
+  verified_extinction_status?: VerifiedExtinctionStatus | null;
+  detection_delay_steps?: number;
+  use_synthetic_reserves?: boolean;
+  synthetic_reserves_status?: SyntheticReservesStatus | string;
+  hcmapc_summary?: HcmapcSessionSummary | null;
+  calibration_status?: string;
+  protected_region_vuln_exposure?: string | null;
+  asset_exposure_status?: string | null;
   completed: boolean;
   completion_reason: string;
   error_message: string | null;
@@ -720,7 +1120,131 @@ export interface SimulationSessionPayload {
   current_frame: SimulationFrameRaw | null;
   live_run: SimulationRun;
   optimization: OptimizationResult | null;
+  logistics_configured?: boolean;
+  extinction_decision?: UnifiedExtinctionDecisionPayload | null;
   scenario_bundle?: ScenarioData;
+}
+
+export type IncidentTerminalStatus =
+  | 'EXTINGUISHED'
+  | 'CONTAINED'
+  | 'RESOURCE_LIMITED'
+  | 'UNREACHABLE'
+  | 'UNSAFE_TO_ATTACK'
+  | 'HORIZON_REACHED'
+  | 'WEATHER_INPUT_EXHAUSTED'
+  | 'ACTIVE';
+
+export interface UnifiedExtinctionDecisionPayload {
+  source?: 'LIVE_PYTHON_BACKEND';
+  session_id?: string;
+  scenario_id?: string;
+  step: number;
+  elapsed_minutes: number;
+  replan_trigger: {
+    step: number;
+    trigger_codes: string[];
+    should_replan: boolean;
+    summary: string;
+  };
+  terminal_status: IncidentTerminalStatus;
+  terminal_reason_detail: string;
+  extinction_feasible: boolean;
+  task_plan: Record<string, unknown> | null;
+  assignment_plan: Record<string, unknown> | null;
+  logistics_plan: Record<string, unknown> | null;
+  demand_summary: Record<string, unknown>;
+  total_step_wall_time_ms: number;
+}
+
+export interface SessionLogisticsResource {
+  resource_id: string;
+  resource_category: ResourceCategory;
+  is_abstract_legacy: boolean;
+  crew: Record<string, unknown> | null;
+  apparatus: Record<string, unknown> | null;
+  lifecycle_state: ResourceLifecycleState;
+  location_kind: string;
+  depot_id: string | null;
+  current_location: [number, number];
+  destination: [number, number] | null;
+  route: {
+    waypoints: [number, number][];
+    total_distance_m: number;
+    estimated_travel_minutes: number;
+  } | null;
+  mobilisation_started_step: number | null;
+  mobilisation_delay_remaining_min: number;
+  eta_minutes: number | null;
+  arrival_step: number | null;
+  remaining_suppression_capacity_units: number | null;
+  remaining_water_litres: number | null;
+  water_calibration_present: boolean;
+  replenishment_status: string;
+  water_access_id: string | null;
+  refill_remaining_minutes: number;
+  recovery_status: {
+    active: boolean;
+    recovery_kind: string | null;
+    recovery_remaining_minutes: number;
+    maintenance_cleared: boolean;
+    fatigue_cleared: boolean;
+  };
+  unavailability_reason: string | null;
+}
+
+export interface SessionLogisticsPayload {
+  source: 'LIVE_PYTHON_BACKEND';
+  configured: boolean;
+  session_id: string;
+  scenario_id: string;
+  step: number;
+  elapsed_minutes: number;
+  depots: Array<Record<string, unknown>>;
+  water_sources: Array<Record<string, unknown>>;
+  water_access_points: Array<Record<string, unknown>>;
+  resources: SessionLogisticsResource[];
+  availability_forecast: Record<string, unknown> | null;
+  recent_events: Array<Record<string, unknown>>;
+}
+
+export interface WeatherCoverageSummary {
+  current_step: number;
+  requested_horizon_steps: number;
+  step_minutes: number;
+  contiguous_horizon_steps: number;
+  available_steps_in_window: number;
+  covered_until_step: number | null;
+  first_missing_step: number | null;
+  observed_count: number;
+  forecast_count: number;
+  synthetic_count: number;
+  missing_count: number;
+  covers_requested_horizon: boolean;
+  continuation_available: boolean;
+  continuation_policy: string;
+  active_sources: string[];
+  causal_only: boolean;
+  decision_step: number | null;
+  is_real_dataset: boolean;
+  synthetic_permitted: boolean;
+  first_missing_report: Record<string, unknown> | null;
+}
+
+export type WeatherCategoryTag = 'OBSERVED' | 'FORECAST' | 'SYNTHETIC_FUTURE' | 'ESTIMATED';
+
+export interface SessionWeatherRecordPoint {
+  step: number;
+  elapsed_minutes: number;
+  temperature_c: number;
+  relative_humidity_pct: number;
+  wind_speed_m_s: number;
+  wind_direction_from_deg: number;
+  wind_direction_to_deg: number;
+  category: WeatherCategoryTag;
+  uncertainty_wind_speed_std?: number | null;
+  uncertainty_wind_dir_std_deg?: number | null;
+  source?: string;
 }
 
 export interface AnalystStructuredContent {

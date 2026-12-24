@@ -4,8 +4,11 @@ import type {
   BlackoutFixtureManifest,
   BlackoutSnapshotPayload,
   FixtureManifest,
+  HcmapcStatePayload,
   Mission01Evidence,
+  PolicyMode,
   ScenarioData,
+  SessionLogisticsPayload,
   SimulationSessionPayload,
   TerrainPayloadRaw,
 } from '../types/fireline';
@@ -307,12 +310,25 @@ export class FirelineApiClient {
 
   async createSimulation(
     scenarioId: string,
-    opts?: { seed?: number; horizonSteps?: number; policyMode?: string; cancelKey?: string },
+    opts?: {
+      seed?: number;
+      horizonSteps?: number;
+      policyMode?: PolicyMode | string;
+      useSyntheticReserves?: boolean;
+      detectionDelaySteps?: number;
+      cancelKey?: string;
+    },
   ): Promise<SimulationSessionPayload> {
     const body: Record<string, unknown> = { scenario_id: scenarioId };
     if (opts?.seed !== undefined) body.seed = opts.seed;
     if (opts?.horizonSteps !== undefined) body.horizon_steps = opts.horizonSteps;
     if (opts?.policyMode !== undefined) body.policy_mode = opts.policyMode;
+    if (opts?.useSyntheticReserves !== undefined) {
+      body.use_synthetic_reserves = opts.useSyntheticReserves;
+    }
+    if (opts?.detectionDelaySteps !== undefined) {
+      body.detection_delay_steps = opts.detectionDelaySteps;
+    }
     const data = await this.request<unknown>('/api/simulations', {
       method: 'POST',
       body,
@@ -322,12 +338,41 @@ export class FirelineApiClient {
     return validateSessionPayload(data);
   }
 
+  async getSimulationHcmapc(sessionId: string): Promise<HcmapcStatePayload> {
+    const safeId = encodeURIComponent(sessionId);
+    const data = await this.request<HcmapcStatePayload>(
+      `/api/simulations/${safeId}/hcmapc`,
+    );
+    assertObject(data, 'simulation hcmapc');
+    return data;
+  }
+
   async getSimulation(sessionId: string, includeComparison = false): Promise<SimulationSessionPayload> {
     const safeId = encodeURIComponent(sessionId);
     const data = await this.request<unknown>(
       `/api/simulations/${safeId}?include_comparison=${includeComparison ? 'true' : 'false'}`,
     );
     return validateSessionPayload(data);
+  }
+
+  async getSimulationLogistics(sessionId: string): Promise<SessionLogisticsPayload> {
+    const safeId = encodeURIComponent(sessionId);
+    const data = await this.request<SessionLogisticsPayload>(
+      `/api/simulations/${safeId}/logistics`,
+      { dedupeKey: `GET:/api/simulations/${safeId}/logistics` },
+    );
+    assertObject(data, 'simulation logistics');
+    return data;
+  }
+
+  async getSimulationExtinction(sessionId: string): Promise<import('../types/fireline').UnifiedExtinctionDecisionPayload> {
+    const safeId = encodeURIComponent(sessionId);
+    const data = await this.request<import('../types/fireline').UnifiedExtinctionDecisionPayload>(
+      `/api/simulations/${safeId}/extinction`,
+      { dedupeKey: `GET:/api/simulations/${safeId}/extinction` },
+    );
+    assertObject(data, 'simulation extinction');
+    return data;
   }
 
   async advanceSimulation(
@@ -380,6 +425,41 @@ export class FirelineApiClient {
     const data = await this.request<unknown>(
       `/api/simulations/${encodeURIComponent(sessionId)}/reset`,
       { method: 'POST', body: {} },
+    );
+    return validateSessionPayload(data);
+  }
+
+  async extendSimulationHorizon(
+    sessionId: string,
+    opts: { targetHorizonSteps?: number; additionalSteps?: number },
+  ): Promise<SimulationSessionPayload> {
+    const body: Record<string, unknown> = {};
+    if (opts.targetHorizonSteps !== undefined) {
+      body.target_horizon_steps = opts.targetHorizonSteps;
+    }
+    if (opts.additionalSteps !== undefined) {
+      body.additional_steps = opts.additionalSteps;
+    }
+    const data = await this.request<unknown>(
+      `/api/simulations/${encodeURIComponent(sessionId)}/extend`,
+      { method: 'POST', body },
+    );
+    return validateSessionPayload(data);
+  }
+
+  async updateSimulationWeather(
+    sessionId: string,
+    payload: {
+      timeline?: Record<string, unknown>;
+      records?: Array<Record<string, unknown>>;
+      continuation_policy?: string;
+      require_humidity?: boolean;
+      require_temperature?: boolean;
+    },
+  ): Promise<SimulationSessionPayload> {
+    const data = await this.request<unknown>(
+      `/api/simulations/${encodeURIComponent(sessionId)}/weather`,
+      { method: 'POST', body: payload },
     );
     return validateSessionPayload(data);
   }

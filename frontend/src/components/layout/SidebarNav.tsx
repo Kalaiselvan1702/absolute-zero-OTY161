@@ -14,7 +14,7 @@ const NAV_ITEMS: Array<{
     label: 'Command Twin',
     shortLabel: 'Twin',
     icon: Flame,
-    description: 'Operational wildfire digital twin, fleet positions, and playback',
+    description: 'Simulated wildfire digital twin, fleet positions, and playback',
   },
   {
     id: 'containment',
@@ -42,7 +42,7 @@ const NAV_ITEMS: Array<{
     label: 'Data & Trust',
     shortLabel: 'Data',
     icon: Database,
-    description: 'Data provenance, quality warnings, validation status, and audit records',
+    description: 'Data provenance, validation, and scientific scope & limitations',
   },
 ];
 

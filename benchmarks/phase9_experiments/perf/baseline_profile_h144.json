@@ -1,0 +1,58 @@
+{
+  "pass_c_tracemalloc": {
+    "H72": {
+      "horizon_steps": 72,
+      "current_kib": 127172.74,
+      "peak_kib": 130234.83,
+      "peak_mib": 127.18,
+      "run1_current_kib": 127166.62,
+      "run2_current_kib": 126479.09,
+      "top_retained_lineno": [
+        "E:\\Ooty Hacks 2026\\absolute_zero_fireline_package\\src\\fireline\\simulation\\spread_physics.py:1614: size=66.6 MiB, count=1920, average=35.5 KiB",
+        "E:\\Ooty Hacks 2026\\absolute_zero_fireline_package\\src\\fireline\\simulation\\checkpoint.py:90: size=22.2 MiB, count=293325, average=79 B",
+        "C:\\Users\\admin\\AppData\\Local\\Programs\\Python\\Python313\\Lib\\dataclasses.py:1630: size=19.6 MiB, count=131103, average=157 B",
+        "E:\\Ooty Hacks 2026\\absolute_zero_fireline_package\\src\\fireline\\agents\\controller.py:397: size=3851 KiB, count=240, average=16.0 KiB",
+        "C:\\Users\\admin\\AppData\\Local\\Programs\\Python\\Python313\\Lib\\dataclasses.py:1623: size=2146 KiB, count=18315, average=120 B",
+        "E:\\Ooty Hacks 2026\\absolute_zero_fireline_package\\src\\fireline\\agents\\events.py:56: size=1284 KiB, count=11551, average=114 B",
+        "E:\\Ooty Hacks 2026\\absolute_zero_fireline_package\\src\\fireline\\simulation\\state.py:249: size=966 KiB, count=120, average=8240 B",
+        "E:\\Ooty Hacks 2026\\absolute_zero_fireline_package\\src\\fireline\\simulation\\state.py:228: size=966 KiB, count=120, average=8240 B"
+      ]
+    },
+    "H120": {
+      "horizon_steps": 120,
+      "current_kib": 272452.26,
+      "peak_kib": 276338.13,
+      "peak_mib": 269.86,
+      "run1_current_kib": null,
+      "run2_current_kib": null,
+      "top_retained_lineno": [
+        "E:\\Ooty Hacks 2026\\absolute_zero_fireline_package\\src\\fireline\\simulation\\spread_physics.py:1614: size=120 MiB, count=3464, average=35.5 KiB",
+        "E:\\Ooty Hacks 2026\\absolute_zero_fireline_package\\src\\fireline\\simulation\\checkpoint.py:90: size=61.7 MiB, count=815590, average=79 B",
+        "C:\\Users\\admin\\AppData\\Local\\Programs\\Python\\Python313\\Lib\\dataclasses.py:1630: size=54.2 MiB, count=362402, average=157 B",
+        "E:\\Ooty Hacks 2026\\absolute_zero_fireline_package\\src\\fireline\\agents\\controller.py:397: size=6932 KiB, count=432, average=16.0 KiB",
+        "C:\\Users\\admin\\AppData\\Local\\Programs\\Python\\Python313\\Lib\\dataclasses.py:1623: size=6353 KiB, count=54216, average=120 B",
+        "E:\\Ooty Hacks 2026\\absolute_zero_fireline_package\\src\\fireline\\agents\\events.py:56: size=2486 KiB, count=22169, average=115 B",
+        "E:\\Ooty Hacks 2026\\absolute_zero_fireline_package\\src\\fireline\\simulation\\state.py:249: size=1738 KiB, count=216, average=8240 B",
+        "E:\\Ooty Hacks 2026\\absolute_zero_fireline_package\\src\\fireline\\simulation\\state.py:228: size=1738 KiB, count=216, average=8240 B"
+      ]
+    },
+    "H144": {
+      "horizon_steps": 144,
+      "current_kib": 365424.0,
+      "peak_kib": 369967.16,
+      "peak_mib": 361.3,
+      "run1_current_kib": null,
+      "run2_current_kib": null,
+      "top_retained_lineno": [
+        "E:\\Ooty Hacks 2026\\absolute_zero_fireline_package\\src\\fireline\\simulation\\spread_physics.py:1614: size=147 MiB, count=4236, average=35.4 KiB",
+        "E:\\Ooty Hacks 2026\\absolute_zero_fireline_package\\src\\fireline\\simulation\\checkpoint.py:90: size=90.2 MiB, count=1203917, average=79 B",
+        "C:\\Users\\admin\\AppData\\Local\\Programs\\Python\\Python313\\Lib\\dataclasses.py:1630: size=80.1 MiB, count=536445, average=157 B",
+        "C:\\Users\\admin\\AppData\\Local\\Programs\\Python\\Python313\\Lib\\dataclasses.py:1623: size=9618 KiB, count=82075, average=120 B",
+        "E:\\Ooty Hacks 2026\\absolute_zero_fireline_package\\src\\fireline\\agents\\controller.py:397: size=8473 KiB, count=528, average=16.0 KiB",
+        "E:\\Ooty Hacks 2026\\absolute_zero_fireline_package\\src\\fireline\\agents\\events.py:56: size=3079 KiB, count=27514, average=115 B",
+        "E:\\Ooty Hacks 2026\\absolute_zero_fireline_package\\src\\fireline\\simulation\\state.py:249: size=2124 KiB, count=264, average=8240 B",
+        "E:\\Ooty Hacks 2026\\absolute_zero_fireline_package\\src\\fireline\\simulation\\state.py:228: size=2124 KiB, count=264, average=8240 B"
+      ]
+    }
+  }
+}

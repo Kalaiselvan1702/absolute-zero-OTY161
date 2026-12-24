@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+import numpy as np
+
 
 @dataclass(frozen=True)
 class GridSpec:
@@ -82,3 +84,61 @@ class GridSpec:
     def in_bounds(self, row: int, col: int) -> bool:
         """Return True if integer indices (row, col) lie inside the grid."""
         return 0 <= row < self.rows and 0 <= col < self.cols
+
+
+def is_diagonal_corner_clear(
+    passable_mask: np.ndarray,
+    r0: int,
+    c0: int,
+    r1: int,
+    c1: int,
+    *,
+    require_both_orthogonal: bool = True,
+) -> bool:
+    """Return True if transition (r0,c0) -> (r1,c1) clears diagonal corner flanks.
+
+    For orthogonal steps (|r1-r0| + |c1-c0| <= 1), always returns True.
+    For diagonal steps (|r1-r0| == 1 and |c1-c0| == 1), evaluates the two intervening
+    orthogonal cells (r0, c1) and (r1, c0) on ``passable_mask``:
+      - require_both_orthogonal=True: both flanking orthogonal cells must be passable.
+      - require_both_orthogonal=False: at least one flanking cell must be passable.
+    """
+    if abs(r1 - r0) != 1 or abs(c1 - c0) != 1:
+        return True
+    orth_a = bool(passable_mask[r0, c1])
+    orth_b = bool(passable_mask[r1, c0])
+    if require_both_orthogonal:
+        return orth_a and orth_b
+    return orth_a or orth_b
+
+
+def diagonal_corner_clearance_slice(
+    passable_mask: np.ndarray,
+    dr: int,
+    dc: int,
+    *,
+    require_both_orthogonal: bool = True,
+) -> np.ndarray | None:
+    """Return vectorized boolean flank-clearance mask aligned to source/dest slices.
+
+    Returns ``None`` for non-diagonal offsets (``abs(dr) != 1 or abs(dc) != 1``).
+    For diagonal steps ``(r, c) -> (r + dr, c + dc)``, the returned array has shape
+    ``(rows - 1, cols - 1)`` matching both source slice
+    ``[max(0,-dr):rows-max(0,dr), max(0,-dc):cols-max(0,dc)]`` and destination slice
+    ``[max(0,dr):rows-max(0,-dr), max(0,dc):cols-max(0,-dc)]``.
+    """
+    if abs(dr) != 1 or abs(dc) != 1:
+        return None
+    rows, cols = passable_mask.shape
+    r_src_s = max(0, -dr)
+    r_src_e = rows - max(0, dr)
+    c_src_s = max(0, -dc)
+    c_src_e = cols - max(0, dc)
+    r_dst_s = max(0, dr)
+    r_dst_e = rows - max(0, -dr)
+    c_dst_s = max(0, dc)
+    c_dst_e = cols - max(0, -dc)
+
+    orth_a = np.asarray(passable_mask[r_src_s:r_src_e, c_dst_s:c_dst_e], dtype=bool)
+    orth_b = np.asarray(passable_mask[r_dst_s:r_dst_e, c_src_s:c_src_e], dtype=bool)
+    return (orth_a & orth_b) if require_both_orthogonal else (orth_a | orth_b)

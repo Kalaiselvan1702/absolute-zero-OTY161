@@ -164,6 +164,13 @@ def _classify_containment(
             )
         return ContainmentStatus.NOT_CONTAINED_WITHIN_HORIZON, None, warnings
 
+    if rollout.completion_reason == CompletionReason.WEATHER_INPUT_EXHAUSTED:
+        warnings.append(
+            "WEATHER_INPUT_EXHAUSTED_IN_LOOKAHEAD: counterfactual rollout halted at "
+            "unavailable/non-causal weather step; containment cannot be verified over full horizon."
+        )
+        return ContainmentStatus.NOT_DETERMINABLE, None, warnings
+
     warnings.append(
         f"UNKNOWN_COMPLETION_REASON: {rollout.completion_reason!r} mapped to NOT_DETERMINABLE."
     )

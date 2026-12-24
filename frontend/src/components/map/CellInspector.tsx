@@ -164,28 +164,40 @@ export function CellInspector() {
               {Number.isFinite(moist) ? `${moist.toFixed(1)}%` : '—'}
             </dd>
           </div>
-          <div className="flex justify-between gap-2">
+          <div className="flex items-center justify-between gap-2">
             <dt
               className="text-text-muted"
-              title="Heuristic index 0-100 — NOT a calibrated wildfire probability"
+              title="Heuristic ignition-risk index (0–100) — proxy only"
             >
-              Risk Index*
+              Risk Index
             </dt>
             <dd className="font-mono text-[#F2C36B]">
               {Number.isFinite(risk) ? `${risk.toFixed(1)} / 100` : '—'}
             </dd>
           </div>
-          <div className="flex justify-between gap-2">
+          <div className="flex items-center justify-between gap-2">
             <dt
               className="text-text-muted"
-              title="Scenario-conditional vulnerability proxy (0-100 scale, S01 Mode A only)"
+              title={
+                dataMode === 'MODE_A_SYNTHETIC'
+                  ? 'Scenario-conditional S01 environmental proxy (0–100)'
+                  : 'Protected-region vulnerability exposure is unavailable; see Scientific scope and limitations'
+              }
             >
-              Vuln. Proxy
+              {dataMode === 'MODE_A_SYNTHETIC' ? 'S01 Vuln. Proxy' : 'Protected-Region Vuln.'}
             </dt>
             <dd className="font-mono text-[#C5BDF2]">
-              {dataMode === 'MODE_A_SYNTHETIC' && Number.isFinite(vuln)
-                ? `${vuln.toFixed(1)} / 100`
-                : 'N/A'}
+              {dataMode === 'MODE_A_SYNTHETIC' && Number.isFinite(vuln) ? (
+                <span>{vuln.toFixed(1)} / 100</span>
+              ) : (
+                <span
+                  className="text-text-muted"
+                  title="Protected-region vulnerability exposure is unavailable; see Scientific scope and limitations"
+                  aria-label="Protected-region vulnerability unavailable"
+                >
+                  —
+                </span>
+              )}
             </dd>
           </div>
         </dl>

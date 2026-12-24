@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
@@ -14,9 +14,10 @@ import {
   ShieldOff,
 } from 'lucide-react';
 import { useCommand } from '../state/CommandContext';
-import type { ComplianceStatus, ProvenanceKind } from '../types/fireline';
+import type { ComplianceStatus, LayerProvenanceRow, ProvenanceKind } from '../types/fireline';
 import { formatScenarioName, getProvenanceSummary } from '../utils/format';
 import { ProvenanceBadge } from '../components/shared/Badges';
+import { ScientificScopeExplorer } from '../components/shared/ScientificDisclosure';
 
 const STATUS_STYLE: Record<ComplianceStatus, string> = {
   IMPLEMENTED: 'border-[#2E7563] bg-[#122923] text-[#7DD9BE]',
@@ -32,6 +33,7 @@ const PROVENANCE_CLASSES: Array<{ kind: ProvenanceKind; desc: string }> = [
   { kind: 'ESTIMATED', desc: 'Modelled proxy where local ground truth is absent (fuel, moisture, weather).' },
   { kind: 'SYNTHETIC', desc: 'Benchmark generator input — not observed Ooty wildfire truth.' },
   { kind: 'EVALUATION_ONLY', desc: 'Held-out truth (CAL01) strictly excluded from runtime inference.' },
+  { kind: 'UNAVAILABLE', desc: 'Authoritative input or protected-region exposure is absent offline (never coerced to 0).' },
   { kind: 'UNKNOWN', desc: 'Missing, unverified, or not-yet-exported provenance.' },
 ];
 
@@ -90,14 +92,44 @@ function AuditAccordion({
   );
 }
 
+function isUnavailableProvenanceRow(row: LayerProvenanceRow): boolean {
+  return (
+    row.kind === 'UNAVAILABLE' ||
+    row.provenance === 'UNAVAILABLE' ||
+    row.coverage_status === 'UNAVAILABLE'
+  );
+}
+
 export function ProvenanceView() {
-  const { terrain, manifest, evidence, scenario, dataMode } = useCommand();
+  const { terrain, manifest, evidence, scenario, dataMode, provenanceFocusNonce } = useCommand();
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    if (provenanceFocusNonce <= 0) return;
+    const raf = window.requestAnimationFrame(() => {
+      const el = document.getElementById('scientific-scope-limitations');
+      if (!el) return;
+      const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      el.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' });
+      el.focus({ preventScroll: true });
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [provenanceFocusNonce]);
 
   if (!terrain || !manifest) return null;
 
   const toggle = (key: string) =>
     setOpenSections((prev) => ({ ...prev, [key]: !prev[key] }));
+
+  const jumpToAuditSection = (sectionKey: 'missing-features' | 'non-claims') => {
+    setOpenSections((prev) => ({ ...prev, [sectionKey]: true }));
+    window.requestAnimationFrame(() => {
+      const el = document.getElementById(`audit-section-${sectionKey}`);
+      if (!el) return;
+      const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      el.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' });
+    });
+  };
 
   const prov = getProvenanceSummary(dataMode);
   const errorCount = terrain.validation_findings.filter((f) => f.severity === 'ERROR').length;
@@ -106,6 +138,7 @@ export function ProvenanceView() {
   const missingFeatureEntries = Object.entries(terrain.risk_missing_features);
 
   const coverageValues = terrain.layer_provenance
+    .filter((r) => !isUnavailableProvenanceRow(r))
     .map((r) => r.coverage_pct)
     .filter((v): v is number => v !== null && Number.isFinite(v));
   const avgCoverage =
@@ -131,7 +164,7 @@ export function ProvenanceView() {
           <div>
             <div className="flex flex-wrap items-center gap-2.5">
               <h2 className="text-[22px] font-semibold tracking-tight text-text-primary">
-                Data Trust &amp; Provenance
+                Data &amp; Provenance
               </h2>
               <span
                 className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold ${prov.badgeClasses}`}
@@ -152,10 +185,10 @@ export function ProvenanceView() {
         {/* DEFAULT DATA OVERVIEW — Clean, Scannable Summary Cards */}
         <section
           aria-label="Data provenance overview"
-          className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3"
+          className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-6"
         >
           {/* 1. Selected Scenario Provenance */}
-          <div className="rounded-xl border border-border-subtle bg-card p-4">
+          <div className="rounded-xl border border-border-subtle bg-card p-4 lg:col-span-2">
             <div className="mb-1.5 flex items-center gap-2 text-[11.5px] font-medium text-text-muted">
               <Database className="h-3.5 w-3.5 text-accent-bright" aria-hidden="true" />
               <span>Selected Scenario Provenance</span>
@@ -172,7 +205,7 @@ export function ProvenanceView() {
           </div>
 
           {/* 2. Terrain Source */}
-          <div className="rounded-xl border border-border-subtle bg-card p-4">
+          <div className="rounded-xl border border-border-subtle bg-card p-4 lg:col-span-2">
             <div className="mb-1.5 flex items-center gap-2 text-[11.5px] font-medium text-text-muted">
               <Globe2 className="h-3.5 w-3.5 text-[#7DD9BE]" aria-hidden="true" />
               <span>Terrain Source</span>
@@ -193,7 +226,7 @@ export function ProvenanceView() {
           </div>
 
           {/* 3. Environmental Input Provenance */}
-          <div className="rounded-xl border border-border-subtle bg-card p-4">
+          <div className="rounded-xl border border-border-subtle bg-card p-4 lg:col-span-2">
             <div className="mb-1.5 flex items-center gap-2 text-[11.5px] font-medium text-text-muted">
               <Layers className="h-3.5 w-3.5 text-[#94CFE9]" aria-hidden="true" />
               <span>Environmental Inputs</span>
@@ -215,7 +248,7 @@ export function ProvenanceView() {
           </div>
 
           {/* 4. Dataset Validation Status */}
-          <div className="rounded-xl border border-border-subtle bg-card p-4">
+          <div className="rounded-xl border border-border-subtle bg-card p-4 lg:col-span-3">
             <div className="mb-1.5 flex items-center gap-2 text-[11.5px] font-medium text-text-muted">
               <ShieldCheck className="h-3.5 w-3.5 text-accent-bright" aria-hidden="true" />
               <span>Dataset Validation Status</span>
@@ -251,7 +284,7 @@ export function ProvenanceView() {
           </div>
 
           {/* 5. Coverage */}
-          <div className="rounded-xl border border-border-subtle bg-card p-4">
+          <div className="rounded-xl border border-border-subtle bg-card p-4 sm:col-span-2 lg:col-span-3">
             <div className="mb-1.5 flex items-center gap-2 text-[11.5px] font-medium text-text-muted">
               <CheckCircle2 className="h-3.5 w-3.5 text-[#7DD9BE]" aria-hidden="true" />
               <span>Spatial &amp; Layer Coverage</span>
@@ -269,19 +302,17 @@ export function ProvenanceView() {
             </p>
           </div>
 
-          {/* 6. Major Limitations Summary */}
-          <div className="rounded-xl border border-[#7C5A21]/70 bg-[#1B150C] p-4">
-            <div className="mb-1.5 flex items-center gap-2 text-[11.5px] font-medium text-[#F0C46D]">
-              <ShieldOff className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Major Limitations</span>
-            </div>
-            <ul className="space-y-1 text-[12px] leading-snug text-text-secondary">
-              <li>• Not calibrated to observed Ooty wildfires.</li>
-              <li>• Not certified for operational dispatch or life safety.</li>
-              <li>• {missingFeatureEntries.length} predictive features remain unavailable offline.</li>
-            </ul>
-          </div>
         </section>
+
+        {/* Canonical Interactive Central Scientific Scope & Limitations */}
+        <ScientificScopeExplorer
+          dataMode={dataMode}
+          effectiveAssetTierEnabled={Boolean(scenario?.optimization?.effective_asset_tier_enabled)}
+          missingFeaturesCount={missingFeatureEntries.length}
+          nonClaimsCount={manifest.non_claims.length}
+          validationFindingsCount={terrain.validation_findings.length}
+          onJumpToSection={jumpToAuditSection}
+        />
 
         {/* Compact Data-Quality Warnings Callout */}
         {topWarnings.length > 0 && (
@@ -397,28 +428,48 @@ export function ProvenanceView() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border-subtle">
-                    {terrain.layer_provenance.map((row) => (
-                      <tr key={row.name} className="align-top hover:bg-elevated/40">
-                        <td className="px-4 py-2.5 font-mono font-medium text-text-primary whitespace-nowrap">
-                          {row.name}
-                        </td>
-                        <td className="px-4 py-2.5">
-                          <ProvenanceBadge kind={row.kind} compact />
-                        </td>
-                        <td className="px-4 py-2.5 font-mono text-text-secondary whitespace-nowrap">
-                          {row.units}
-                        </td>
-                        <td className="px-4 py-2.5 font-mono text-text-muted whitespace-nowrap">
-                          {row.native_resolution}
-                        </td>
-                        <td className="px-4 py-2.5 text-right font-mono text-text-secondary tabular-nums whitespace-nowrap">
-                          {row.coverage_pct !== null ? `${row.coverage_pct.toFixed(0)}%` : '—'}
-                        </td>
-                        <td className="px-4 py-2.5 leading-snug text-text-secondary">
-                          {row.limitations}
-                        </td>
-                      </tr>
-                    ))}
+                    {terrain.layer_provenance.map((row) => {
+                      const rowUnavailable = isUnavailableProvenanceRow(row);
+                      const badgeKind: ProvenanceKind =
+                        row.provenance === 'UNAVAILABLE' ? 'UNAVAILABLE' : row.kind;
+                      return (
+                        <tr key={row.name} className="align-top hover:bg-elevated/40">
+                          <td className="px-4 py-2.5 font-mono font-medium text-text-primary whitespace-nowrap">
+                            {row.name}
+                          </td>
+                          <td className="px-4 py-2.5">
+                            <ProvenanceBadge kind={badgeKind} compact />
+                          </td>
+                          <td className="px-4 py-2.5 font-mono text-text-secondary whitespace-nowrap">
+                            {row.units}
+                          </td>
+                          <td className="px-4 py-2.5 font-mono text-text-muted whitespace-nowrap">
+                            {row.native_resolution}
+                          </td>
+                          <td
+                            className="px-4 py-2.5 text-right font-mono text-text-secondary tabular-nums whitespace-nowrap"
+                            title={
+                              rowUnavailable
+                                ? 'Coverage unavailable offline (never coerced to 0%)'
+                                : row.nodata_pct !== null && Number.isFinite(row.nodata_pct)
+                                  ? `NoData: ${row.nodata_pct.toFixed(1)}%`
+                                  : 'NoData: —'
+                            }
+                          >
+                            {rowUnavailable ? (
+                              <span className="text-[#B8C6D0]">UNAVAILABLE</span>
+                            ) : row.coverage_pct !== null && Number.isFinite(row.coverage_pct) ? (
+                              `${row.coverage_pct.toFixed(0)}%`
+                            ) : (
+                              '—'
+                            )}
+                          </td>
+                          <td className="px-4 py-2.5 leading-snug text-text-secondary">
+                            {row.limitations}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -611,56 +662,92 @@ export function ProvenanceView() {
           </AuditAccordion>
 
           {/* 5. Missing predictive features */}
-          <AuditAccordion
-            id="missing-features"
-            title="5. Missing predictive features"
-            subtitle={`${missingFeatureEntries.length} inputs explicitly reported unavailable rather than imputed silently`}
-            icon={<Info className="h-4 w-4 text-[#64B0E0]" aria-hidden="true" />}
-            open={Boolean(openSections['missing-features'])}
-            onToggle={() => toggle('missing-features')}
-          >
-            {missingFeatureEntries.length === 0 ? (
-              <p className="text-[12.5px] text-text-muted">
-                No missing predictive features reported for this dataset.
-              </p>
-            ) : (
-              <div className="grid gap-2 sm:grid-cols-2">
-                {missingFeatureEntries.map(([k, reason]) => (
-                  <div
-                    key={k}
-                    className="rounded-lg border border-border-subtle bg-card px-3 py-2 text-[12px]"
-                  >
-                    <div className="font-mono font-medium text-text-primary">{k}</div>
-                    <div className="mt-0.5 text-text-muted">{reason}</div>
+          <div id="audit-section-missing-features" className="scroll-mt-4">
+            <AuditAccordion
+              id="missing-features"
+              title="5. Missing predictive features"
+              subtitle={`${missingFeatureEntries.length} inputs explicitly reported unavailable rather than imputed silently`}
+              icon={<Info className="h-4 w-4 text-[#64B0E0]" aria-hidden="true" />}
+              open={Boolean(openSections['missing-features'])}
+              onToggle={() => toggle('missing-features')}
+            >
+              {missingFeatureEntries.length === 0 ? (
+                <div className="space-y-2">
+                  <p className="text-[12.5px] text-text-secondary">
+                    No additional predictive feature gaps reported beyond protected-region exposure below.
+                  </p>
+                  <div className="rounded-lg border border-border-subtle bg-card px-3 py-2 text-[12px]">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-mono font-medium text-text-primary">
+                        protected_assets_catalogue / protected_region_vuln_exposure
+                      </span>
+                      <span className="font-mono text-[11px] text-text-muted" aria-label="Unavailable (not 0)">
+                        — · Unavailable offline
+                      </span>
+                    </div>
+                    <div className="mt-1 text-text-muted">
+                      ASSET_EXPOSURE_DATA_UNAVAILABLE — see Scientific Scope &amp; Limitations above.
+                    </div>
                   </div>
-                ))}
-              </div>
-            )}
-          </AuditAccordion>
+                </div>
+              ) : (
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {!missingFeatureEntries.some(([k]) =>
+                    /protected|asset|vuln/i.test(k),
+                  ) && (
+                    <div className="rounded-lg border border-border-subtle bg-card px-3 py-2 text-[12px]">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-mono font-medium text-text-primary">
+                          protected_assets_catalogue / protected_region_vuln_exposure
+                        </span>
+                        <span className="font-mono text-[11px] text-text-muted" aria-label="Unavailable (not 0)">
+                          — · Unavailable offline
+                        </span>
+                      </div>
+                      <div className="mt-1 text-text-muted">
+                        ASSET_EXPOSURE_DATA_UNAVAILABLE — see Scientific Scope &amp; Limitations above.
+                      </div>
+                    </div>
+                  )}
+                  {missingFeatureEntries.map(([k, reason]) => (
+                    <div
+                      key={k}
+                      className="rounded-lg border border-border-subtle bg-card px-3 py-2 text-[12px]"
+                    >
+                      <div className="font-mono font-medium text-text-primary">{k}</div>
+                      <div className="mt-0.5 text-text-muted">{reason}</div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </AuditAccordion>
+          </div>
 
           {/* 6. Explicit non-claims and scientific limitations */}
-          <AuditAccordion
-            id="non-claims"
-            title="6. Explicit non-claims and scientific limitations"
-            subtitle={`${manifest.non_claims.length} explicit scope boundaries preventing over-claiming`}
-            icon={<ShieldOff className="h-4 w-4 text-[#E6A945]" aria-hidden="true" />}
-            open={Boolean(openSections['non-claims'])}
-            onToggle={() => toggle('non-claims')}
-          >
-            <ul className="space-y-2 text-[12.5px] text-text-secondary">
-              {manifest.non_claims.map((item, i) => (
-                <li
-                  key={i}
-                  className="flex items-start gap-2.5 rounded-lg border border-border-subtle bg-card px-3.5 py-2.5"
-                >
-                  <span className="font-mono font-bold text-[#E6A945]" aria-hidden="true">
-                    ×
-                  </span>
-                  <span>{item}</span>
-                </li>
-              ))}
-            </ul>
-          </AuditAccordion>
+          <div id="audit-section-non-claims" className="scroll-mt-4">
+            <AuditAccordion
+              id="non-claims"
+              title="6. Explicit non-claims and scientific limitations"
+              subtitle={`${manifest.non_claims.length} explicit scope boundaries preventing over-claiming`}
+              icon={<ShieldOff className="h-4 w-4 text-[#E6A945]" aria-hidden="true" />}
+              open={Boolean(openSections['non-claims'])}
+              onToggle={() => toggle('non-claims')}
+            >
+              <ul className="space-y-2 text-[12.5px] text-text-secondary">
+                {manifest.non_claims.map((item, i) => (
+                  <li
+                    key={i}
+                    className="flex items-start gap-2.5 rounded-lg border border-border-subtle bg-card px-3.5 py-2.5"
+                  >
+                    <span className="font-mono font-bold text-[#E6A945]" aria-hidden="true">
+                      ×
+                    </span>
+                    <span>{item}</span>
+                  </li>
+                ))}
+              </ul>
+            </AuditAccordion>
+          </div>
         </div>
       </div>
     </div>

@@ -16,7 +16,7 @@ export function ProvenanceBadge({
   kind: ProvenanceKind;
   compact?: boolean;
 }) {
-  const st = PROVENANCE_STYLES[kind];
+  const st = PROVENANCE_STYLES[kind] ?? PROVENANCE_STYLES.UNKNOWN;
   return (
     <span
       className={`inline-flex items-center gap-1 rounded-md border font-sans font-medium tracking-[0.02em] whitespace-nowrap ${st.bg} ${st.text} ${st.border} ${

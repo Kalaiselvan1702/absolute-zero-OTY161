@@ -1,4 +1,4 @@
-import { Globe2, Lock } from 'lucide-react';
+import { Globe2, Lock, Wind } from 'lucide-react';
 import {
   Area,
   AreaChart,
@@ -6,6 +6,7 @@ import {
   BarChart,
   CartesianGrid,
   Cell,
+  ComposedChart,
   LabelList,
   Legend,
   Line,
@@ -40,9 +41,9 @@ const LANDCOVER_SHORT_COLOR: Record<number, string> = {
 
 const RISK_SEMANTICS_LABELS: Record<string, string> = {
   HEURISTIC_IGNITION_RISK_INDEX_NOT_CALIBRATED_PROBABILITY:
-    'Heuristic ignition-risk index (0–100) — NOT a calibrated wildfire probability.',
+    'Heuristic ignition-risk index (0–100) — proxy only',
   ESTIMATED_SLOPE_FUEL_PROXY_NOT_CALIBRATED_PROBABILITY:
-    'Estimated slope and fuel proxy (0–100) — NOT a calibrated wildfire probability.',
+    'Estimated slope and fuel proxy (0–100) — proxy only',
 };
 
 const RISK_WEIGHT_LABELS: Record<string, string> = {
@@ -78,6 +79,10 @@ export function AnalyticsView() {
     dataMode,
     setBaseLayer,
     setActiveView,
+    sessionWeatherSteps,
+    sessionMeta,
+    sessionId,
+    setWeatherModalOpen,
   } = useCommand();
 
   if (!terrain) return null;
@@ -106,10 +111,80 @@ export function AnalyticsView() {
     return null;
   })();
   const effectiveWindShiftStep = windShiftStep ?? detectedWindShift?.step ?? null;
-  const maxWeatherStep = terrain.weather.length > 0 ? terrain.weather[terrain.weather.length - 1].step : 0;
-  const weatherTicks = Array.from(new Set([0, 24, 48, maxWeatherStep])).filter(
-    (t) => t <= maxWeatherStep,
-  );
+
+  // Merge baseline terrain.weather with live sessionWeatherSteps (observed vs forecast/synthetic)
+  const mergedWeatherPoints = (() => {
+    const byStep = new Map<
+      number,
+      {
+        step: number;
+        elapsedMin: number;
+        tempC: number;
+        rh: number;
+        wind: number;
+        windFromDeg: number;
+        isForecast: boolean;
+        windStd: number | null;
+        dirStd: number | null;
+      }
+    >();
+    const defaultIsEst = dataMode === 'MODE_C_REAL_DEMO_SIM';
+    for (const w of terrain.weather) {
+      byStep.set(w.step, {
+        step: w.step,
+        elapsedMin: w.elapsed_minutes,
+        tempC: w.temperature_c,
+        rh: w.relative_humidity_pct,
+        wind: w.wind_speed_m_s,
+        windFromDeg: w.wind_direction_from_deg,
+        isForecast: defaultIsEst,
+        windStd: null,
+        dirStd: null,
+      });
+    }
+    for (const sw of sessionWeatherSteps) {
+      const isFc =
+        sw.category === 'FORECAST' ||
+        sw.category === 'SYNTHETIC_FUTURE' ||
+        sw.category === 'ESTIMATED';
+      byStep.set(sw.step, {
+        step: sw.step,
+        elapsedMin: sw.elapsed_minutes,
+        tempC: sw.temperature_c,
+        rh: sw.relative_humidity_pct,
+        wind: sw.wind_speed_m_s,
+        windFromDeg: sw.wind_direction_from_deg,
+        isForecast: isFc,
+        windStd:
+          typeof sw.uncertainty_wind_speed_std === 'number' &&
+          Number.isFinite(sw.uncertainty_wind_speed_std)
+            ? sw.uncertainty_wind_speed_std
+            : null,
+        dirStd:
+          typeof sw.uncertainty_wind_dir_std_deg === 'number' &&
+          Number.isFinite(sw.uncertainty_wind_dir_std_deg)
+            ? sw.uncertainty_wind_dir_std_deg
+            : null,
+      });
+    }
+    return Array.from(byStep.values()).sort((a, b) => a.step - b.step);
+  })();
+
+  const maxWeatherStep =
+    mergedWeatherPoints.length > 0
+      ? mergedWeatherPoints[mergedWeatherPoints.length - 1].step
+      : 0;
+  const weatherTicks = Array.from(
+    new Set([
+      0,
+      24,
+      48,
+      72,
+      96,
+      120,
+      maxWeatherStep,
+    ]),
+  ).filter((t) => t <= maxWeatherStep);
 
   // Risk distribution (computed for BOTH Mode B context & active sim modes)
   const riskCounts = [0, 0, 0, 0, 0];
@@ -134,14 +209,46 @@ export function AnalyticsView() {
       color: LANDCOVER_SHORT_COLOR[code] ?? '#64748B',
     }));
 
-  const weatherData = terrain.weather.map((w) => ({
-    step: w.step,
-    elapsedMin: w.elapsed_minutes,
-    tempC: w.temperature_c,
-    rh: w.relative_humidity_pct,
-    wind: w.wind_speed_m_s,
-    windFromDeg: w.wind_direction_from_deg,
-  }));
+  const forecastStartStep = (() => {
+    const firstFc = mergedWeatherPoints.find((p) => p.isForecast);
+    return firstFc ? firstFc.step : null;
+  })();
+
+  const hasWindBand = mergedWeatherPoints.some((p) => p.windStd !== null && p.windStd > 0);
+  const hasDirBand = mergedWeatherPoints.some((p) => p.dirStd !== null && p.dirStd > 0);
+
+  const weatherData = mergedWeatherPoints.map((w, idx) => {
+    const nextPt = mergedWeatherPoints[idx + 1];
+    const isHandoff = !w.isForecast && Boolean(nextPt?.isForecast);
+    const windBand =
+      w.windStd !== null && w.windStd > 0
+        ? [
+            Number(Math.max(0, w.wind - w.windStd).toFixed(2)),
+            Number((w.wind + w.windStd).toFixed(2)),
+          ]
+        : null;
+    const dirBand =
+      w.dirStd !== null && w.dirStd > 0
+        ? [
+            Number(Math.max(0, w.windFromDeg - w.dirStd).toFixed(1)),
+            Number(Math.min(360, w.windFromDeg + w.dirStd).toFixed(1)),
+          ]
+        : null;
+    return {
+      step: w.step,
+      elapsedMin: w.elapsedMin,
+      obsTempC: !w.isForecast ? w.tempC : null,
+      fcTempC: w.isForecast || isHandoff ? w.tempC : null,
+      obsRh: !w.isForecast ? w.rh : null,
+      fcRh: w.isForecast || isHandoff ? w.rh : null,
+      obsWind: !w.isForecast ? w.wind : null,
+      fcWind: w.isForecast || isHandoff ? w.wind : null,
+      obsWindFromDeg: !w.isForecast ? w.windFromDeg : null,
+      fcWindFromDeg: w.isForecast || isHandoff ? w.windFromDeg : null,
+      windBand,
+      dirBand,
+    };
+  });
 
   const progressionData = activeRun
     ? activeRun.frames.map((f) => ({
@@ -267,11 +374,13 @@ export function AnalyticsView() {
         {isModeB && (
           <section className="flex items-start gap-3 rounded-xl border border-[#2E7563] bg-[#122623] p-4 text-[13px] text-[#B8EDE0]">
             <Globe2 className="mt-0.5 h-5 w-5 shrink-0 text-[#4CC0A0]" aria-hidden="true" />
-            <div>
-              <strong className="text-text-primary">Context-Only Mode B Active:</strong> Fire
-              progression charts are hidden because no simulation run is attached to real-context
-              Mode B. Terrain landcover composition and baseline heuristic risk distribution are
-              shown below.
+            <div className="space-y-1">
+              <strong className="text-text-primary">Context-Only Mode B Active:</strong>
+              <p className="leading-relaxed">
+                Fire progression charts are withheld because no simulation run is attached to
+                real-context Mode B. Terrain landcover composition and baseline heuristic risk
+                distribution are shown below.
+              </p>
             </div>
           </section>
         )}
@@ -641,16 +750,20 @@ export function AnalyticsView() {
           </div>
         )}
 
-        {/* Separated Single-Unit Regional Weather Charts (NO misleading shared Y-axis!) */}
+        {/* Separated Single-Unit Regional Weather Charts (Observed solid vs Forecast/Estimated dashed + Uncertainty Bands) */}
         {!isModeB && (
           <section className="rounded-xl border border-border-subtle bg-card p-5">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 className="text-[16px] font-semibold text-text-primary">
-                  {terrain.weather.length}-Step Regional Weather Forcing ({((maxWeatherStep + 1) * 10 / 60).toFixed(0)}h)
+                  {mergedWeatherPoints.length}-Step Weather Forcing ({(((maxWeatherStep + 1) * 10) / 60).toFixed(0)}h)
                 </h3>
                 <p className="font-mono text-[12px] text-text-muted">
-                  Separated single-unit scales — no distorted shared axis ·{' '}
+                  Solid = Observed · Dashed = Forecast / Estimated / Synthetic ·{' '}
+                  {hasWindBand || hasDirBand
+                    ? 'Shaded ±1σ uncertainty band from forecast records'
+                    : 'Deterministic schedule (no uncertainty band)'}
+                  {' · '}
                   {windShiftStep !== null
                     ? `Scenario wind shift at Step ${windShiftStep} (${windShiftStep * 10} min)`
                     : detectedWindShift
@@ -659,36 +772,118 @@ export function AnalyticsView() {
                 </p>
                 {isEarlyStoppedBeforeWeatherEnd && activeRun && (
                   <p className="mt-1 font-mono text-[11px] text-[#E6A945]">
-                    Full {((maxWeatherStep + 1) * 10 / 60).toFixed(0)}h regional forcing schedule
+                    Full {(((maxWeatherStep + 1) * 10) / 60).toFixed(0)}h regional forcing schedule
                     shown — independent of this run&apos;s {activeRun.steps_executed}-step early stop.
                   </p>
                 )}
               </div>
-              <ProvenanceBadge
-                kind={dataMode === 'MODE_C_REAL_DEMO_SIM' ? 'ESTIMATED' : 'SYNTHETIC'}
-                compact
-              />
+              <div className="flex flex-wrap items-center gap-2">
+                {sessionId && (
+                  <button
+                    type="button"
+                    onClick={() => setWeatherModalOpen(true)}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-border-strong bg-surface px-2.5 py-1 text-[11.5px] font-medium text-text-primary hover:border-accent"
+                  >
+                    <Wind className="h-3.5 w-3.5 text-[#64B0E0]" aria-hidden="true" />
+                    <span>Update Weather</span>
+                  </button>
+                )}
+                <ProvenanceBadge
+                  kind={dataMode === 'MODE_C_REAL_DEMO_SIM' ? 'ESTIMATED' : 'SYNTHETIC'}
+                  compact
+                />
+              </div>
             </div>
+
+            {sessionMeta.weatherCoverage && (
+              <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border border-border-subtle bg-surface px-3 py-2 font-mono text-[11px] text-text-secondary tabular-nums">
+                <span>
+                  Policy:{' '}
+                  <strong className="text-text-primary">
+                    {sessionMeta.weatherCoverage.continuation_policy}
+                  </strong>
+                </span>
+                <span>
+                  Covered until:{' '}
+                  <strong className="text-text-primary">
+                    {sessionMeta.weatherCoverage.covered_until_step !== null
+                      ? `S${sessionMeta.weatherCoverage.covered_until_step}`
+                      : 'None'}
+                  </strong>
+                </span>
+                <span>
+                  Obs {sessionMeta.weatherCoverage.observed_count} · Fc{' '}
+                  {sessionMeta.weatherCoverage.forecast_count} · Synth{' '}
+                  {sessionMeta.weatherCoverage.synthetic_count}
+                </span>
+                {sessionMeta.weatherCoverage.first_missing_step !== null && (
+                  <span className="text-[#F0C46D]">
+                    First missing: S{sessionMeta.weatherCoverage.first_missing_step}
+                  </span>
+                )}
+              </div>
+            )}
 
             <div className="grid gap-4 md:grid-cols-2">
               {[
-                { key: 'tempC', title: 'Temperature (°C)', unit: '°C', color: '#EA6A25', domain: [0, 'auto'] as [number, 'auto'] },
-                { key: 'rh', title: 'Relative Humidity (%)', unit: '%', color: '#64B0E0', domain: [0, 100] as [number, number] },
-                { key: 'wind', title: 'Wind Speed (m/s)', unit: ' m/s', color: '#55B7AA', domain: [0, 'auto'] as [number, 'auto'] },
-                { key: 'windFromDeg', title: 'Wind Direction FROM (°)', unit: '°', color: '#F0B44C', domain: [0, 360] as [number, number] },
+                {
+                  obsKey: 'obsTempC',
+                  fcKey: 'fcTempC',
+                  bandKey: null as string | null,
+                  hasBand: false,
+                  title: 'Temperature (°C)',
+                  unit: '°C',
+                  color: '#EA6A25',
+                  domain: [0, 'auto'] as [number, 'auto'],
+                },
+                {
+                  obsKey: 'obsRh',
+                  fcKey: 'fcRh',
+                  bandKey: null as string | null,
+                  hasBand: false,
+                  title: 'Relative Humidity (%)',
+                  unit: '%',
+                  color: '#64B0E0',
+                  domain: [0, 100] as [number, number],
+                },
+                {
+                  obsKey: 'obsWind',
+                  fcKey: 'fcWind',
+                  bandKey: 'windBand',
+                  hasBand: hasWindBand,
+                  title: 'Wind Speed (m/s)',
+                  unit: ' m/s',
+                  color: '#55B7AA',
+                  domain: [0, 'auto'] as [number, 'auto'],
+                },
+                {
+                  obsKey: 'obsWindFromDeg',
+                  fcKey: 'fcWindFromDeg',
+                  bandKey: 'dirBand',
+                  hasBand: hasDirBand,
+                  title: 'Wind Direction FROM (°)',
+                  unit: '°',
+                  color: '#F0B44C',
+                  domain: [0, 360] as [number, number],
+                },
               ].map((series) => (
-                <div key={series.key} className="rounded-lg border border-border-subtle bg-surface p-3">
+                <div key={series.obsKey} className="rounded-lg border border-border-subtle bg-surface p-3">
                   <div className="mb-2 flex items-center justify-between font-mono text-[12px] font-semibold text-text-primary">
                     <span>{series.title}</span>
-                    {series.key === 'windFromDeg' && effectiveWindShiftStep !== null && (
-                      <span className="text-[10px] font-normal text-[#F0B44C]">
-                        Shift S{effectiveWindShiftStep}
-                      </span>
-                    )}
+                    <div className="flex items-center gap-2 text-[10px] font-normal">
+                      {series.hasBand && (
+                        <span className="rounded border border-border-subtle bg-card px-1.5 py-0.5 text-text-secondary">
+                          ±1σ band
+                        </span>
+                      )}
+                      {series.obsKey === 'obsWindFromDeg' && effectiveWindShiftStep !== null && (
+                        <span className="text-[#F0B44C]">Shift S{effectiveWindShiftStep}</span>
+                      )}
+                    </div>
                   </div>
-                  <div className="h-[170px] w-full">
+                  <div className="h-[175px] w-full">
                     <ResponsiveContainer width="100%" height="100%">
-                      <LineChart data={weatherData} margin={{ top: 6, right: 14, left: 0, bottom: 2 }}>
+                      <ComposedChart data={weatherData} margin={{ top: 6, right: 14, left: 0, bottom: 2 }}>
                         <CartesianGrid strokeDasharray="3 3" stroke="#293743" />
                         <XAxis
                           dataKey="step"
@@ -706,11 +901,20 @@ export function AnalyticsView() {
                         <Tooltip
                           contentStyle={TOOLTIP_STYLE}
                           labelFormatter={(s) => `Step ${s} (${Number(s) * 10} min)`}
-                          formatter={(val: unknown) =>
-                            series.key === 'windFromDeg'
-                              ? [`${Number(val).toFixed(0)}° ${compassLabelFromDeg(Number(val))}`, 'Wind FROM']
-                              : [`${Number(val).toFixed(1)}${series.unit}`, series.title]
-                          }
+                          formatter={(val: unknown, name: unknown) => {
+                            if (Array.isArray(val)) {
+                              return [
+                                `${Number(val[0]).toFixed(1)} – ${Number(val[1]).toFixed(1)}${series.unit}`,
+                                '±1σ Uncertainty',
+                              ];
+                            }
+                            return series.obsKey === 'obsWindFromDeg'
+                              ? [
+                                  `${Number(val).toFixed(0)}° ${compassLabelFromDeg(Number(val))}`,
+                                  String(name),
+                                ]
+                              : [`${Number(val).toFixed(1)}${series.unit}`, String(name)];
+                          }}
                         />
                         {effectiveWindShiftStep !== null && (
                           <ReferenceLine
@@ -719,21 +923,52 @@ export function AnalyticsView() {
                             strokeDasharray="4 4"
                           />
                         )}
+                        {forecastStartStep !== null && forecastStartStep > 0 && (
+                          <ReferenceLine
+                            x={forecastStartStep}
+                            stroke="#70CFC2"
+                            strokeDasharray="3 3"
+                          />
+                        )}
                         <ReferenceLine
                           x={currentStep}
                           stroke="#EDF2F4"
                           strokeOpacity={0.6}
                           strokeWidth={1.2}
                         />
+                        {series.hasBand && series.bandKey && (
+                          <Area
+                            type="monotone"
+                            dataKey={series.bandKey}
+                            fill={series.color}
+                            fillOpacity={0.16}
+                            stroke="none"
+                            name="Forecast ±1σ"
+                            isAnimationActive={false}
+                          />
+                        )}
                         <Line
                           type="monotone"
-                          dataKey={series.key}
+                          dataKey={series.obsKey}
                           stroke={series.color}
                           dot={false}
                           strokeWidth={2}
+                          name="Observed"
+                          connectNulls={false}
                           isAnimationActive={false}
                         />
-                      </LineChart>
+                        <Line
+                          type="monotone"
+                          dataKey={series.fcKey}
+                          stroke={series.color}
+                          strokeDasharray="6 4"
+                          dot={false}
+                          strokeWidth={2}
+                          name="Forecast / Est."
+                          connectNulls={false}
+                          isAnimationActive={false}
+                        />
+                      </ComposedChart>
                     </ResponsiveContainer>
                   </div>
                 </div>
@@ -804,18 +1039,18 @@ export function AnalyticsView() {
           </section>
 
           <section className="rounded-xl border border-border-subtle bg-card p-5">
-            <div className="mb-2 flex items-center justify-between gap-2">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-[16px] font-semibold text-text-primary">
                 Heuristic Ignition Risk (Step 0)
               </h3>
               <ProvenanceBadge kind="DERIVED" compact />
             </div>
-            <p
+            <div
               title={terrain.risk_semantics}
-              className="mb-3 rounded-lg border border-[#856124] bg-[#2C2213] px-3 py-2 text-[12px] leading-snug text-[#F5C975]"
+              className="mb-3 rounded-lg border border-border-subtle bg-surface px-3 py-2 text-[12px] leading-snug text-text-secondary"
             >
               {formatRiskSemantics(terrain.risk_semantics)}
-            </p>
+            </div>
             <div className="space-y-2.5 font-mono text-[12px] tabular-nums">
               {[
                 { label: 'Very High', count: riskCounts[4], color: '#DC3E36' },
@@ -870,16 +1105,16 @@ export function AnalyticsView() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-start gap-3">
               <Lock className="mt-0.5 h-4 w-4 shrink-0 text-[#8FD4F5]" aria-hidden="true" />
-              <div>
+              <div className="space-y-1">
                 <div className="text-[13px] font-semibold text-text-primary">
                   Forecast Confidence &amp; Causal Replay (+30 / +60 min)
                 </div>
-                <p className="mt-0.5 text-[12px] text-text-muted">
+                <p className="text-[12px] text-text-secondary">
                   {isModeB
                     ? 'Static terrain context carries no forecast or confidence bands. '
-                    : 'The main simulation above is deterministic and carries no confidence bands. '}
-                  View probabilistic spread beliefs and sensor uncertainty in BLACKOUT Intel (honestly
-                  marked <span className="font-mono text-[#F0C46D]">LOW_CONFIDENCE</span> /{' '}
+                    : 'Deterministic progression and strategy curves carry no confidence bands. '}
+                  View probabilistic spread beliefs and sensor uncertainty in BLACKOUT Intel (marked{' '}
+                  <span className="font-mono text-[#F0C46D]">LOW_CONFIDENCE</span> /{' '}
                   <span className="font-mono text-[#F0C46D]">PRIOR_ONLY</span>).
                 </p>
               </div>

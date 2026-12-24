@@ -35,8 +35,33 @@ from fireline.optimization.strategic import (
     assess_strategic_containment,
     evaluate_wind_shift_strategic_impact,
 )
+from fireline.optimization.resource_demand import (
+    ResourceDemandAssessment,
+    ResourceDemandConfig,
+    estimate_incident_resource_demand,
+    should_recalculate_demand,
+)
+from fireline.optimization.extinction_contracts import (
+    IncidentTerminalStatus,
+    UnifiedExtinctionDecision,
+)
+from fireline.optimization.extinction_coordinator import (
+    CoordinatorStepContext,
+    ExtinctionCoordinatorConfig,
+    classify_incident_terminal_status,
+    coordinate_extinction_step,
+)
 from fireline.contracts.dataset import FirelineDataset
 from fireline.contracts.scenarios import ScenarioSpec
+from fireline.contracts.weather_continuity import (
+    WeatherContinuationPolicy,
+    WeatherMissingReport,
+    WeatherTimeline,
+)
+from fireline.data.weather_continuity import (
+    summarize_weather_coverage,
+    weather_timeline_from_dataset,
+)
 from fireline.optimization._identity import (
     compute_dataset_identity,
     compute_full_checkpoint_state_digest,
@@ -77,6 +102,7 @@ from fireline.simulation.checkpoint import (
 )
 from fireline.simulation.engine import (
     SimulationResult,
+    _resolve_interval_weather,
     advance_checkpoint_one_step,
     capture_simulation_checkpoint,
     continue_simulation_from_checkpoint,
@@ -87,7 +113,11 @@ from fireline.simulation.events import CompletionReason
 from fireline.simulation.ignitions import IgnitionEvent
 from fireline.simulation.spread_base import SpreadModel
 from fireline.simulation.spread_baseline import StochasticNeighborBaselineSpread
-from fireline.simulation.state import CellState, SimulationConfig
+from fireline.simulation.state import (
+    HARD_MAX_OPERATIONAL_HORIZON_STEPS,
+    CellState,
+    SimulationConfig,
+)
 
 
 class RollingHorizonErrorPolicy(str, Enum):
@@ -205,6 +235,15 @@ class RollingHorizonConfig:
     strategic_layer_enabled: bool = False
     strategic_horizon_steps: int = 18
     separate_baseline_anchors: bool = False
+    defer_empty_wind_shift_replan: bool = False
+    estimate_resource_demand: bool = True
+    resource_demand_config: ResourceDemandConfig | None = None
+    schedule_logistics: bool = True
+    adaptive_multi_agent_mode: bool = False
+    coordinator_config: ExtinctionCoordinatorConfig | None = None
+    weather_timeline: WeatherTimeline | None = None
+    weather_continuation_policy: WeatherContinuationPolicy | None = None
+    max_operational_horizon_steps: int | None = None
 
     def __post_init__(self) -> None:
         if isinstance(self.lookahead_steps, bool) or not isinstance(self.lookahead_steps, int):
@@ -267,6 +306,37 @@ class RollingHorizonConfig:
             raise TypeError("candidate_gen_config must be CandidateGenConfig or None.")
         if self.ranking_config is not None and not isinstance(self.ranking_config, RankingConfig):
             raise TypeError("ranking_config must be RankingConfig or None.")
+        if self.resource_demand_config is not None and not isinstance(
+            self.resource_demand_config, ResourceDemandConfig
+        ):
+            raise TypeError("resource_demand_config must be ResourceDemandConfig or None.")
+        if self.coordinator_config is not None and not isinstance(
+            self.coordinator_config, ExtinctionCoordinatorConfig
+        ):
+            raise TypeError("coordinator_config must be ExtinctionCoordinatorConfig or None.")
+        if self.weather_timeline is not None and not isinstance(
+            self.weather_timeline, WeatherTimeline
+        ):
+            raise TypeError("weather_timeline must be WeatherTimeline or None.")
+        if self.weather_continuation_policy is not None and not isinstance(
+            self.weather_continuation_policy, WeatherContinuationPolicy
+        ):
+            object.__setattr__(
+                self,
+                "weather_continuation_policy",
+                WeatherContinuationPolicy(self.weather_continuation_policy),
+            )
+        if self.max_operational_horizon_steps is not None:
+            if (
+                isinstance(self.max_operational_horizon_steps, bool)
+                or not isinstance(self.max_operational_horizon_steps, int)
+                or self.max_operational_horizon_steps < 1
+                or self.max_operational_horizon_steps > HARD_MAX_OPERATIONAL_HORIZON_STEPS
+            ):
+                raise ValueError(
+                    "max_operational_horizon_steps must be an int in "
+                    f"[1, {HARD_MAX_OPERATIONAL_HORIZON_STEPS}], got {self.max_operational_horizon_steps!r}."
+                )
 
 
 @dataclass(frozen=True)
@@ -300,6 +370,9 @@ class RollingHorizonStepRecord:
     wind_shift_strategic_impact: Mapping[str, Any] | None = None
     selection_basis: str | None = None
     marginal_spread_saved_ha: float | None = None
+    resource_demand_summary: Mapping[str, Any] | None = None
+    terminal_status: IncidentTerminalStatus | None = None
+    replan_trigger_codes: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -325,6 +398,16 @@ class RollingHorizonResult:
     retained_decision_checkpoints: tuple[SimulationCheckpoint, ...] = ()
     retained_step_artifacts: tuple[Mapping[str, Any], ...] = ()
     wind_shift_replans_count: int = 0
+    latest_resource_demand: ResourceDemandAssessment | None = None
+    resource_demand_history: tuple[Mapping[str, Any], ...] = ()
+    latest_extinction_decision: UnifiedExtinctionDecision | None = None
+    extinction_decision_history: tuple[Mapping[str, Any], ...] = ()
+    weather_missing_report: WeatherMissingReport | None = None
+    weather_continuation_policy_used: WeatherContinuationPolicy | None = None
+    operational_horizon_steps: int | None = None
+    weather_resolution_summary: tuple[Mapping[str, Any], ...] = ()
+    terminal_status: IncidentTerminalStatus | None = None
+    latest_coordinator_context: CoordinatorStepContext | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "step_records", tuple(self.step_records))
@@ -344,6 +427,21 @@ class RollingHorizonResult:
             self,
             "retained_step_artifacts",
             tuple(_freeze_step_artifact(dict(a)) for a in self.retained_step_artifacts),
+        )
+        object.__setattr__(
+            self,
+            "resource_demand_history",
+            tuple(_freeze_step_artifact(dict(d)) for d in self.resource_demand_history),
+        )
+        object.__setattr__(
+            self,
+            "extinction_decision_history",
+            tuple(_freeze_step_artifact(dict(d)) for d in self.extinction_decision_history),
+        )
+        object.__setattr__(
+            self,
+            "weather_resolution_summary",
+            tuple(_freeze_step_artifact(dict(w)) for w in self.weather_resolution_summary),
         )
 
 
@@ -701,6 +799,8 @@ def run_rolling_horizon(
     assets: AssetDataset | None = None,
     step_indexed_crn: bool = False,
     rolling_config: RollingHorizonConfig | None = None,
+    weather_timeline: WeatherTimeline | None = None,
+    initial_coordinator_context: CoordinatorStepContext | None = None,
 ) -> RollingHorizonResult:
     """Execute closed-loop rolling-horizon optimization from step 0 or an initial checkpoint."""
     t_total_0 = time.perf_counter()
@@ -799,18 +899,130 @@ def run_rolling_horizon(
     opt_steps = 0
     fallback_steps = 0
     wind_shift_replans = 0
+    pending_wind_shift_replan = False
     last_decision_weather: tuple[float, float] | None = None
     last_strategic_assessment: StrategicContainmentAssessment | None = None
+    demand_cfg = rcfg.resource_demand_config or ResourceDemandConfig(
+        strategic_horizon_steps=rcfg.strategic_horizon_steps
+    )
+    latest_demand: ResourceDemandAssessment | None = (
+        initial_coordinator_context.last_demand
+        if initial_coordinator_context is not None
+        else None
+    )
+    demand_history: list[dict[str, Any]] = []
+    ext_ctx: CoordinatorStepContext | None = initial_coordinator_context
+    latest_ext_dec: UnifiedExtinctionDecision | None = (
+        initial_coordinator_context.last_decision
+        if initial_coordinator_context is not None
+        else None
+    )
+    ext_history: list[dict[str, Any]] = []
+    eff_coord_cfg = (
+        rcfg.coordinator_config
+        if rcfg.coordinator_config is not None
+        else ExtinctionCoordinatorConfig(
+            strategic_layer_enabled=rcfg.strategic_layer_enabled,
+            strategic_horizon_steps=rcfg.strategic_horizon_steps,
+            replan_interval_steps=rcfg.replan_interval_steps,
+            wind_shift_angle_threshold_deg=rcfg.wind_shift_angle_threshold_deg,
+            wind_shift_speed_delta_m_s=rcfg.wind_shift_speed_delta_m_s,
+            schedule_logistics=rcfg.schedule_logistics,
+            forbid_synthetic_assets=base_cgen_cfg.forbid_synthetic_assets,
+            resource_demand_config=demand_cfg,
+        )
+    )
+
+    eff_timeline: WeatherTimeline | None = (
+        weather_timeline
+        if weather_timeline is not None
+        else (
+            rcfg.weather_timeline
+            if rcfg.weather_timeline is not None
+            else dataset.weather_timeline
+        )
+    )
+    eff_policy: WeatherContinuationPolicy | None = (
+        eff_timeline.continuation_policy
+        if eff_timeline is not None
+        else (
+            rcfg.weather_continuation_policy
+            if rcfg.weather_continuation_policy is not None
+            else factual_ckpt.config.weather_continuation_policy
+        )
+    )
+    if eff_timeline is None and (
+        rcfg.weather_continuation_policy is not None
+        or factual_ckpt.config.strict_weather_continuity
+        or factual_ckpt.config.weather_continuation_policy is not None
+    ):
+        lift_pol = eff_policy or WeatherContinuationPolicy.PAUSE_WEATHER_UNAVAILABLE
+        eff_timeline = weather_timeline_from_dataset(
+            dataset,
+            policy=lift_pol,
+            require_wind=True,
+            require_humidity=bool(factual_ckpt.config.require_humidity_input),
+            require_temperature=bool(factual_ckpt.config.require_temperature_input),
+        )
+        eff_policy = eff_timeline.continuation_policy
+
+    horizon_cap_candidates = [
+        int(factual_ckpt.original_horizon_steps),
+        int(factual_ckpt.config.max_operational_horizon_steps),
+        HARD_MAX_OPERATIONAL_HORIZON_STEPS,
+    ]
+    if rcfg.max_operational_horizon_steps is not None:
+        horizon_cap_candidates.append(int(rcfg.max_operational_horizon_steps))
+    effective_horizon_limit = min(horizon_cap_candidates)
+
+    weather_res_records: list[dict[str, Any]] = []
+    latest_missing_report: WeatherMissingReport | None = None
 
     while (
         not factual_ckpt.completed
-        and factual_ckpt.next_step_index < factual_ckpt.original_horizon_steps
+        and factual_ckpt.next_step_index < effective_horizon_limit
     ):
         t_step_0 = time.perf_counter()
         step_k = factual_ckpt.next_step_index
-        remaining = factual_ckpt.original_horizon_steps - step_k
+        remaining = effective_horizon_limit - step_k
         eff_lookahead = min(rcfg.lookahead_steps, remaining)
         lookahead_truncated = eff_lookahead < rcfg.lookahead_steps
+
+        ws_k_resolved, res_w_k, missing_rep_k = _resolve_interval_weather(
+            dataset,
+            step_k,
+            cfg=factual_ckpt.config,
+            model=factual_ckpt.spread_model_snapshot,
+            weather_timeline_override=eff_timeline,
+        )
+        if res_w_k is not None:
+            weather_res_records.append(res_w_k.to_dict())
+        if missing_rep_k is not None:
+            paused_ckpt = advance_checkpoint_one_step(
+                factual_ckpt,
+                dataset,
+                weather_timeline=eff_timeline,
+            )
+            latest_missing_report = paused_ckpt.weather_missing_report or missing_rep_k
+            run_warnings.append(
+                f"WEATHER_INPUT_EXHAUSTED_AT_STEP_{step_k}: {latest_missing_report.detail}"
+            )
+            if rcfg.retain_step_checkpoints:
+                retained_factual.append(paused_ckpt)
+            factual_ckpt = paused_ckpt
+            break
+
+        if eff_timeline is not None:
+            causal_cov = summarize_weather_coverage(
+                eff_timeline,
+                current_step=step_k,
+                requested_horizon_steps=step_k + eff_lookahead,
+                decision_step=step_k,
+                causal_only=True,
+            )
+            if 0 < causal_cov.contiguous_horizon_steps < eff_lookahead:
+                eff_lookahead = max(1, int(causal_cov.contiguous_horizon_steps))
+                lookahead_truncated = True
 
         stage1_factual = prepare_stage1_checkpoint(factual_ckpt, dataset)
         decision_ckpt = project_causal_decision_checkpoint(stage1_factual)
@@ -845,12 +1057,142 @@ def run_rolling_horizon(
         selection_basis: str | None = None
         marg_saved_ha: float | None = None
         ws_triggered_this_step = False
+        step_terminal_status: IncidentTerminalStatus | None = None
+        step_trigger_codes: tuple[str, ...] = ()
+        step_ext_dict: dict[str, Any] | None = None
+        step_log_plan: Any | None = None
+
+        if rcfg.adaptive_multi_agent_mode:
+            ext_dec, ext_ctx = coordinate_extinction_step(
+                decision_ckpt,
+                dataset,
+                assets=assets,
+                prev_context=ext_ctx,
+                config=eff_coord_cfg,
+                weather_timeline=eff_timeline,
+            )
+            latest_ext_dec = ext_dec
+            ext_d = ext_dec.to_dict()
+            ext_history.append(ext_d)
+            step_ext_dict = ext_d
+            latest_demand = ext_ctx.last_demand
+            last_strategic_assessment = ext_ctx.last_strategic
+            step_terminal_status = ext_dec.terminal_status
+            step_trigger_codes = ext_dec.replan_trigger.trigger_codes
+            if "strategic_summary" in ext_dec.demand_summary:
+                step_strat_summary = ext_dec.demand_summary["strategic_summary"]
+            if "wind_shift_strategic_impact" in ext_dec.demand_summary:
+                step_ws_impact = ext_dec.demand_summary["wind_shift_strategic_impact"]
+            if any(c.startswith("WIND_SHIFT_TRIGGERED") or c == "DEFERRED_WIND_SHIFT_CLEARED" for c in step_trigger_codes):
+                wind_shift_replans += 1
+                step_warnings.append(
+                    f"WIND_SHIFT_REPLAN_TRIGGERED: step={step_k}, codes={list(step_trigger_codes)}"
+                )
+            elif "WIND_SHIFT_DEFERRED_NO_UNITS" in step_trigger_codes:
+                step_warnings.append(
+                    f"WIND_SHIFT_DEFERRED_NO_AVAILABLE_UNITS: step={step_k}"
+                )
+            chosen_plan = ext_dec.assignment_plan.dispatch_plan
+            if rcfg.schedule_logistics:
+                step_log_plan = ext_dec.logistics_plan
+            if burning_cnt == 0:
+                step_mode = RollingHorizonStepMode.NO_ACTIVE_FIRE_IDLE_STEP
+                selection_basis = "NO_ACTIVE_FIRE_IDLE_STEP"
+                step_warnings.append(
+                    f"NO_ACTIVE_FIRE_AT_STEP_{step_k}: adaptive coordinator idle/terminal={ext_dec.terminal_status.value}."
+                )
+            elif ext_dec.replan_trigger.should_replan:
+                opt_steps += 1
+                step_mode = RollingHorizonStepMode.OPTIMIZED
+                selected_cid = f"adaptive_step_{step_k}"
+                selection_basis = "ADAPTIVE_MULTI_AGENT_EXTINCTION"
+                cands_count = len(ext_dec.task_plan.tasks)
+                if latest_demand is not None:
+                    demand_history.append(dict(ext_dec.demand_summary))
+            else:
+                step_mode = RollingHorizonStepMode.EXPLORATORY_RANKED
+                selection_basis = "ADAPTIVE_HOLD_STEADY"
+                cands_count = len(ext_dec.task_plan.tasks)
+
+            next_factual = advance_checkpoint_one_step(
+                stage1_factual,
+                dataset,
+                forced_dispatch_plan=chosen_plan,
+                forced_logistics_plan=step_log_plan,
+                weather_timeline=eff_timeline,
+            )
+            eff_decisions = chosen_plan.decisions
+            assigned_uids = tuple(d.unit_id for d in eff_decisions)
+            assigned_tgts = tuple(d.target.fire_cell for d in eff_decisions)
+            decisions_cnt = len(eff_decisions)
+            step_demand_summary = dict(ext_dec.demand_summary)
+            if rcfg.retain_step_checkpoints:
+                retained_factual.append(next_factual)
+            if rcfg.retain_step_optimization_artifacts:
+                retained_artifacts.append(
+                    {
+                        "step": step_k,
+                        "extinction_decision": step_ext_dict,
+                    }
+                )
+            step_ms = (time.perf_counter() - t_step_0) * 1000.0
+            step_records.append(
+                RollingHorizonStepRecord(
+                    step=step_k,
+                    elapsed_start_minutes=step_k * factual_ckpt.config.step_minutes,
+                    remaining_horizon_steps=remaining,
+                    effective_lookahead_steps=eff_lookahead,
+                    lookahead_truncated_at_horizon=lookahead_truncated,
+                    decision_checkpoint_digest=decision_ckpt.checkpoint_digest,
+                    decision_full_checkpoint_state_digest=decision_full_digest,
+                    decision_causal_mode=decision_ckpt.causal_mode,
+                    step_mode=step_mode,
+                    burning_cells_at_step_start=burning_cnt,
+                    selected_candidate_id=selected_cid,
+                    selected_decisions_count=decisions_cnt,
+                    assigned_unit_ids=assigned_uids,
+                    assigned_targets=assigned_tgts,
+                    candidates_generated_count=cands_count,
+                    rollout_calls_executed=step_rollouts,
+                    batch_completeness=batch_comp,
+                    confirmatory_inference=conf_status,
+                    official_ranking_eligible=official_elig,
+                    used_fallback=used_fallback,
+                    fallback_reason=fallback_reason,
+                    step_wall_time_ms=step_ms,
+                    warnings=tuple(step_warnings),
+                    strategic_assessment_summary=step_strat_summary,
+                    wind_shift_strategic_impact=step_ws_impact,
+                    selection_basis=selection_basis,
+                    marginal_spread_saved_ha=marg_saved_ha,
+                    resource_demand_summary=step_demand_summary,
+                    terminal_status=step_terminal_status,
+                    replan_trigger_codes=step_trigger_codes,
+                )
+            )
+            factual_ckpt = next_factual
+            continue
 
         is_decision_step = (step_k % rcfg.replan_interval_steps) == 0
+        avail_idle_count = 0
+        if stage1_factual.controller_snapshot is not None:
+            min_cap = max(
+                1e-12, float(stage1_factual.controller_snapshot.config.dispatch.min_dispatch_capacity_units)
+            )
+            avail_idle_count = sum(
+                1
+                for u_st in stage1_factual.controller_snapshot.states.values()
+                if u_st.status.value == "AVAILABLE"
+                and u_st.remaining_cooldown_minutes <= 1e-9
+                and u_st.remaining_capacity_units >= min_cap
+            )
+
         curr_weather: tuple[float, float] | None = None
-        if dataset.weather is not None and step_k in dataset.weather.records["step"].values:
-            ws_k = dataset.weather.get_step(step_k)
-            curr_weather = (float(ws_k.wind_direction_from_deg), float(ws_k.wind_speed_m_s))
+        if ws_k_resolved is not None:
+            curr_weather = (
+                float(ws_k_resolved.wind_direction_from_deg),
+                float(ws_k_resolved.wind_speed_m_s),
+            )
             if rcfg.replan_on_wind_shift and last_decision_weather is not None:
                 prev_deg, prev_spd = last_decision_weather
                 curr_deg, curr_spd = curr_weather
@@ -860,13 +1202,31 @@ def run_rolling_horizon(
                     angle_delta >= rcfg.wind_shift_angle_threshold_deg
                     or speed_delta >= rcfg.wind_shift_speed_delta_m_s
                 ):
-                    is_decision_step = True
-                    ws_triggered_this_step = True
-                    wind_shift_replans += 1
-                    step_warnings.append(
-                        f"WIND_SHIFT_REPLAN_TRIGGERED: step={step_k}, "
-                        f"angle_delta={angle_delta:.1f}deg, speed_delta={speed_delta:.2f}m/s"
-                    )
+                    if rcfg.defer_empty_wind_shift_replan and avail_idle_count == 0 and burning_cnt > 0:
+                        pending_wind_shift_replan = True
+                        step_warnings.append(
+                            f"WIND_SHIFT_DEFERRED_NO_AVAILABLE_UNITS: step={step_k}, "
+                            f"angle_delta={angle_delta:.1f}deg, speed_delta={speed_delta:.2f}m/s"
+                        )
+                    else:
+                        is_decision_step = True
+                        ws_triggered_this_step = True
+                        wind_shift_replans += 1
+                        pending_wind_shift_replan = False
+                        step_warnings.append(
+                            f"WIND_SHIFT_REPLAN_TRIGGERED: step={step_k}, "
+                            f"angle_delta={angle_delta:.1f}deg, speed_delta={speed_delta:.2f}m/s"
+                        )
+        if not is_decision_step and pending_wind_shift_replan and avail_idle_count > 0 and burning_cnt > 0:
+            is_decision_step = True
+            ws_triggered_this_step = True
+            wind_shift_replans += 1
+            pending_wind_shift_replan = False
+            step_warnings.append(
+                f"WIND_SHIFT_REPLAN_TRIGGERED_DEFERRED: step={step_k}"
+            )
+        elif is_decision_step and not (rcfg.defer_empty_wind_shift_replan and avail_idle_count == 0):
+            pending_wind_shift_replan = False
         if is_decision_step and curr_weather is not None:
             last_decision_weather = curr_weather
 
@@ -889,6 +1249,20 @@ def run_rolling_horizon(
             step_warnings.append(
                 f"NO_ACTIVE_FIRE_AT_STEP_{step_k}: skipped optimization and applied empty DispatchPlan()."
             )
+            if rcfg.estimate_resource_demand and (
+                latest_demand is None or latest_demand.active_burning_cells_count > 0
+            ):
+                latest_demand = estimate_incident_resource_demand(
+                    decision_ckpt,
+                    dataset,
+                    assets=assets,
+                    strategic_assessment=None,
+                    previous_assessment=latest_demand,
+                    recalculation_reason="FIRE_EXTINGUISHED",
+                    config=demand_cfg,
+                    weather_timeline=eff_timeline,
+                )
+                demand_history.append(latest_demand.to_summary_dict())
         else:
             opt_steps += 1
             strat_prios: Mapping[tuple[int, int], float] | None = None
@@ -901,6 +1275,7 @@ def run_rolling_horizon(
                         strategic_horizon_steps=rcfg.strategic_horizon_steps,
                         forbid_synthetic_assets=base_cgen_cfg.forbid_synthetic_assets,
                     ),
+                    weather_timeline=eff_timeline,
                 )
                 strat_prios = step_strat.priority_by_cell
                 step_strat_summary = step_strat.to_trace_summary()
@@ -917,6 +1292,24 @@ def run_rolling_horizon(
                     )
                     step_ws_impact = ws_imp.to_dict()
                 last_strategic_assessment = step_strat
+
+            if rcfg.estimate_resource_demand:
+                recalc_rsn = (
+                    "WIND_SHIFT_TRIGGERED"
+                    if ws_triggered_this_step
+                    else ("INITIAL_DECISION_STEP" if latest_demand is None else "PERIODIC_REPLAN_BOUNDARY")
+                )
+                latest_demand = estimate_incident_resource_demand(
+                    decision_ckpt,
+                    dataset,
+                    assets=assets,
+                    strategic_assessment=step_strat,
+                    previous_assessment=latest_demand,
+                    recalculation_reason=recalc_rsn,
+                    config=demand_cfg,
+                    weather_timeline=eff_timeline,
+                )
+                demand_history.append(latest_demand.to_summary_dict())
 
             cands_res = generate_candidate_plans(
                 decision_ckpt,
@@ -941,6 +1334,7 @@ def run_rolling_horizon(
                     cands_res,
                     assets=assets,
                     config=step_eval_cfg,
+                    weather_timeline=eff_timeline,
                 )
                 step_rollouts = int(eval_res.total_rollout_calls_executed)
                 total_rollouts += step_rollouts
@@ -1036,11 +1430,35 @@ def run_rolling_horizon(
                         f"ROLLING_HORIZON_FALLBACK_TO_NEAREST_FEASIBLE: {fallback_reason}"
                     )
 
+        step_log_plan: Any | None = None
+        if (
+            rcfg.schedule_logistics
+            and latest_demand is not None
+            and stage1_factual.controller_snapshot is not None
+            and getattr(stage1_factual.controller_snapshot, "logistics_manager", None) is not None
+            and (is_decision_step or step_mode == RollingHorizonStepMode.NO_ACTIVE_FIRE_IDLE_STEP)
+        ):
+            from fireline.optimization.logistics_scheduler import schedule_logistics_actions
+
+            log_mgr_snap = stage1_factual.controller_snapshot.logistics_manager
+            step_log_plan = schedule_logistics_actions(
+                log_mgr_snap,
+                latest_demand,
+                sim_state=decision_ckpt.current_state,
+                dataset=dataset,
+                incident_states=dict(stage1_factual.controller_snapshot.states),
+                step=step_k,
+                elapsed_minutes=float(step_k * factual_ckpt.config.step_minutes),
+                execute_actions=False,
+            )
+
         if step_mode == RollingHorizonStepMode.STRIDE_FOLLOW_ON:
             next_factual = advance_checkpoint_one_step(
                 stage1_factual,
                 dataset,
+                forced_logistics_plan=step_log_plan,
                 override_dispatch_policy=stride_override_policy,
+                weather_timeline=eff_timeline,
             )
             eff_decisions = ()
             if stage1_factual.controller_snapshot is not None:
@@ -1070,11 +1488,47 @@ def run_rolling_horizon(
                 stage1_factual,
                 dataset,
                 forced_dispatch_plan=chosen_plan,
+                forced_logistics_plan=step_log_plan,
+                weather_timeline=eff_timeline,
             )
             eff_decisions = chosen_plan.decisions
             assigned_uids = tuple(d.unit_id for d in eff_decisions)
             assigned_tgts = tuple(d.target.fire_cell for d in eff_decisions)
             decisions_cnt = len(eff_decisions)
+
+        step_demand_summary: Mapping[str, Any] | None = None
+        if rcfg.estimate_resource_demand and not is_decision_step:
+            trig_demand, trig_rsn = should_recalculate_demand(
+                latest_demand,
+                decision_ckpt,
+                dataset,
+                last_weather=last_decision_weather,
+                config=demand_cfg,
+                weather_timeline=eff_timeline,
+            )
+            if trig_demand:
+                reuse_strat = (
+                    None
+                    if (
+                        trig_rsn.startswith("WIND_SHIFT")
+                        or trig_rsn.startswith("SPOT_IGNITION")
+                    )
+                    else last_strategic_assessment
+                )
+                latest_demand = estimate_incident_resource_demand(
+                    decision_ckpt,
+                    dataset,
+                    assets=assets,
+                    strategic_assessment=reuse_strat,
+                    previous_assessment=latest_demand,
+                    recalculation_reason=trig_rsn,
+                    config=demand_cfg,
+                    weather_timeline=eff_timeline,
+                )
+                demand_history.append(latest_demand.to_summary_dict())
+                step_demand_summary = latest_demand.to_summary_dict()
+        elif rcfg.estimate_resource_demand and latest_demand is not None and latest_demand.decision_step == step_k:
+            step_demand_summary = latest_demand.to_summary_dict()
 
         if rcfg.retain_step_checkpoints:
             retained_factual.append(next_factual)
@@ -1118,12 +1572,52 @@ def run_rolling_horizon(
                 wind_shift_strategic_impact=step_ws_impact,
                 selection_basis=selection_basis,
                 marginal_spread_saved_ha=marg_saved_ha,
+                resource_demand_summary=step_demand_summary,
             )
         )
         factual_ckpt = next_factual
 
-    final_sim_result = continue_simulation_from_checkpoint(factual_ckpt, dataset)
+    if (
+        not factual_ckpt.completed
+        and factual_ckpt.next_step_index == effective_horizon_limit
+        and effective_horizon_limit < factual_ckpt.original_horizon_steps
+    ):
+        factual_ckpt = replace(
+            factual_ckpt,
+            completed=True,
+            completion_reason=CompletionReason.HORIZON_REACHED,
+            checkpoint_digest="",
+        )
+    final_sim_result = continue_simulation_from_checkpoint(
+        factual_ckpt, dataset, weather_timeline=eff_timeline
+    )
     final_full_digest = compute_full_checkpoint_state_digest(factual_ckpt)
+    fin_term_status: IncidentTerminalStatus | None = None
+    if latest_ext_dec is not None and factual_ckpt.completed:
+        fin_log = (
+            getattr(factual_ckpt.controller_snapshot, "logistics_manager", None)
+            if factual_ckpt.controller_snapshot is not None
+            else None
+        )
+        t_stat, t_det, ext_feas = classify_incident_terminal_status(
+            factual_ckpt,
+            dataset,
+            task_plan=latest_ext_dec.task_plan,
+            demand_assessment=latest_demand,
+            assignment_plan=latest_ext_dec.assignment_plan,
+            logistics_manager=fin_log,
+        )
+        fin_term_status = t_stat
+        latest_ext_dec = replace(
+            latest_ext_dec,
+            terminal_status=t_stat,
+            terminal_reason_detail=t_det,
+            extinction_feasible=ext_feas,
+        )
+    elif latest_missing_report is not None:
+        fin_term_status = IncidentTerminalStatus.WEATHER_INPUT_EXHAUSTED
+    elif latest_ext_dec is not None:
+        fin_term_status = latest_ext_dec.terminal_status
     total_ms = (time.perf_counter() - t_total_0) * 1000.0
 
     return RollingHorizonResult(
@@ -1145,6 +1639,16 @@ def run_rolling_horizon(
         retained_decision_checkpoints=tuple(retained_decision),
         retained_step_artifacts=tuple(retained_artifacts),
         wind_shift_replans_count=wind_shift_replans,
+        latest_resource_demand=latest_demand,
+        resource_demand_history=tuple(demand_history),
+        latest_extinction_decision=latest_ext_dec,
+        extinction_decision_history=tuple(ext_history),
+        weather_missing_report=latest_missing_report,
+        weather_continuation_policy_used=eff_policy,
+        operational_horizon_steps=effective_horizon_limit,
+        weather_resolution_summary=tuple(weather_res_records),
+        terminal_status=fin_term_status,
+        latest_coordinator_context=ext_ctx,
     )
 
 
@@ -1161,6 +1665,7 @@ def compare_baseline_vs_rolling_horizon(
     assets: AssetDataset | None = None,
     step_indexed_crn: bool = False,
     rolling_config: RollingHorizonConfig | None = None,
+    weather_timeline: WeatherTimeline | None = None,
 ) -> RollingHorizonComparisonResult:
     """Compare HoldIdle, NearestFeasible, and RollingHorizon from the exact same POST_STEP(0) checkpoint."""
     rcfg = rolling_config or RollingHorizonConfig()
@@ -1215,21 +1720,29 @@ def compare_baseline_vs_rolling_horizon(
         else False
     )
 
+    eff_compare_tl = (
+        weather_timeline
+        if weather_timeline is not None
+        else rcfg.weather_timeline
+    )
     hold_res = continue_simulation_from_checkpoint(
         init_ckpt,
         dataset,
         override_dispatch_policy=HoldIdleDispatchPolicy(),
+        weather_timeline=eff_compare_tl,
     )
     nearest_res = continue_simulation_from_checkpoint(
         init_ckpt,
         dataset,
         override_dispatch_policy=NearestFeasibleDispatchPolicy(dcfg),
+        weather_timeline=eff_compare_tl,
     )
     rh_res = run_rolling_horizon(
         dataset,
         initial_checkpoint=init_ckpt,
         assets=assets,
         rolling_config=rcfg,
+        weather_timeline=eff_compare_tl,
     )
 
     return RollingHorizonComparisonResult(

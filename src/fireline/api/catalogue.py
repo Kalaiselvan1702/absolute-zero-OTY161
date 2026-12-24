@@ -33,6 +33,7 @@ from fireline import (
     IgnitionEvent,
     PhysicsInformedSpreadModel,
     PhysicsInputMode,
+    ResourceCatalogue,
     SimulationConfig,
     UnitSpec,
     UnitStatus,
@@ -73,24 +74,22 @@ def _round_num(val: Any, digits: int = 3) -> float | None:
 
 def rle_encode_u8(arr: np.ndarray) -> list[int]:
     """Run-length encode a flattened 2D uint8/int8 array as [value, count, ...]."""
-    flat = np.asarray(arr).reshape(-1).astype(int)
+    flat = np.asarray(arr, dtype=np.uint8).ravel()
     if flat.size == 0:
         return []
-    out: list[int] = []
-    cur = int(flat[0])
-    cnt = 1
-    for v in flat[1:]:
-        iv = int(v)
-        if iv == cur:
-            cnt += 1
-        else:
-            out.append(cur)
-            out.append(cnt)
-            cur = iv
-            cnt = 1
-    out.append(cur)
-    out.append(cnt)
-    return out
+    change = np.flatnonzero(flat[1:] != flat[:-1]) + 1
+    starts = np.empty(change.size + 1, dtype=np.int64)
+    starts[0] = 0
+    starts[1:] = change
+    ends = np.empty(change.size + 1, dtype=np.int64)
+    ends[:-1] = change
+    ends[-1] = flat.size
+    vals = flat[starts].astype(np.int64, copy=False)
+    cnts = ends - starts
+    out = np.empty(vals.size * 2, dtype=np.int64)
+    out[0::2] = vals
+    out[1::2] = cnts
+    return out.tolist()
 
 
 def _flatten_grid_rounded(arr: np.ndarray, digits: int = 2) -> list[float | None]:
@@ -139,6 +138,43 @@ def _real_ooty_demo_units() -> tuple[UnitSpec, ...]:
         UnitSpec("U03", 54, 10, 3.6, 90, 2.1, 20, UnitStatus.AVAILABLE),
         UnitSpec("U04", 52, 48, 3.4, 80, 1.9, 25, UnitStatus.AVAILABLE),
     )
+
+
+def _serialize_terrain_unit(
+    u: UnitSpec,
+    *,
+    partition_name: str,
+    landcover_code: int,
+    starts_on_non_burnable: bool,
+    operating_profile_provenance: str | None = None,
+) -> dict[str, Any]:
+    pkg = u.as_resource_package()
+    caps = pkg.capabilities
+    return {
+        "unit_id": u.unit_id,
+        "row": int(u.row),
+        "col": int(u.col),
+        "travel_speed_m_s": float(u.travel_speed_m_s),
+        "suppression_capacity_units": float(u.suppression_capacity_units),
+        "suppression_rate_units_per_min": float(u.suppression_rate_units_per_min),
+        "cooldown_minutes": float(u.cooldown_minutes),
+        "initial_status": u.initial_status.value,
+        "lifecycle_state": pkg.lifecycle_state.value,
+        "partition": partition_name,
+        "starts_on_non_burnable": starts_on_non_burnable,
+        "landcover_code": int(landcover_code),
+        "operating_profile_provenance": operating_profile_provenance or u.operating_profile_provenance,
+        "resource_category": pkg.category.value,
+        "is_abstract_legacy": bool(pkg.is_abstract_legacy),
+        "personnel_headcount": pkg.total_personnel_headcount,
+        "crew_id": pkg.crew.crew_id if pkg.crew is not None else None,
+        "apparatus_id": pkg.apparatus.apparatus_id if pkg.apparatus is not None else None,
+        "apparatus_type": pkg.apparatus.apparatus_type if pkg.apparatus is not None else None,
+        "water_tank_capacity_litres": pkg.water_tank_capacity_litres,
+        "remaining_water_litres": pkg.remaining_water_litres,
+        "supported_task_categories": list(pkg.supported_task_categories),
+        "unknown_capabilities": list(caps.unknown_capabilities),
+    }
 
 
 def _real_ooty_estimated_profile() -> EstimatedFuelWeatherProfile:
@@ -258,6 +294,8 @@ class CuratedScenarioSpec:
             "has_optimization": self.checkpoint_step > 0,
             "run_count": 6 if min(self.checkpoint_step, max(0, self.horizon_steps - 1)) > 0 else 2,
             "max_steps": self.horizon_steps,
+            "initial_horizon_steps": self.horizon_steps,
+            "weather_continuity_ready": True,
             "ignition_count": len(self.ignitions_meta),
             "file": f"/api/scenarios/{self.scenario_id}",
         }
@@ -583,12 +621,18 @@ class AuthoritativeCatalogue:
         )
         partition_grid = np.zeros_like(comp_labels, dtype=np.uint8)
         partition_stats: dict[str, Any] = {}
-        names = ["WEST", "EAST"]
+        partition_name_by_code: dict[int, str] = {}
         for idx, (_, cid) in enumerate(comp_means):
             code = idx + 1
             mask = comp_labels == cid
             partition_grid[mask] = code
-            name = names[idx] if idx < len(names) else f"COMP_{code}"
+            if n_comp == 1:
+                name = "MAIN"
+            elif n_comp == 2 and idx < 2:
+                name = "WEST" if idx == 0 else "EAST"
+            else:
+                name = f"COMP_{code}"
+            partition_name_by_code[code] = name
             partition_stats[name] = {
                 "code": code,
                 "cell_count": int(mask.sum()),
@@ -635,14 +679,14 @@ class AuthoritativeCatalogue:
                 "limitations": "Deterministic synthetic regional weather series; not ERA5-Land or local station data.",
             },
             {
-                "name": "firefighting_units (U01–U04)",
+                "name": f"firefighting_units ({len(dataset.units)} configured)",
                 "kind": "SYNTHETIC",
                 "source_name": "firefighting_units.csv",
                 "units": "m/s, capacity units, min",
                 "native_resolution": "Point locations on 64×64 grid",
                 "nodata_pct": 0.0,
                 "coverage_pct": 100.0,
-                "limitations": "Fictional test-unit capabilities; not real fleet specifications.",
+                "limitations": "Abstract depletable UnitSpec resources without real crew headcount/apparatus calibration.",
             },
             {
                 "name": "ignition_risk_score (baseline)",
@@ -656,12 +700,14 @@ class AuthoritativeCatalogue:
             },
             {
                 "name": "protected_assets_catalogue",
-                "kind": "UNKNOWN",
+                "kind": "UNAVAILABLE",
+                "provenance": "UNAVAILABLE",
                 "source_name": "UNAVAILABLE",
                 "units": "N/A",
                 "native_resolution": "Unavailable",
-                "nodata_pct": 100.0,
-                "coverage_pct": 0.0,
+                "nodata_pct": None,
+                "coverage_pct": None,
+                "coverage_status": "UNAVAILABLE",
                 "limitations": "ASSET_EXPOSURE_DATA_UNAVAILABLE — Tier 1 asset exposure is honestly disabled.",
             },
         ])
@@ -683,22 +729,18 @@ class AuthoritativeCatalogue:
         ]
 
         units = [
-            {
-                "unit_id": u.unit_id,
-                "row": int(u.row),
-                "col": int(u.col),
-                "travel_speed_m_s": float(u.travel_speed_m_s),
-                "suppression_capacity_units": float(u.suppression_capacity_units),
-                "suppression_rate_units_per_min": float(u.suppression_rate_units_per_min),
-                "cooldown_minutes": float(u.cooldown_minutes),
-                "initial_status": u.initial_status.value,
-                "partition": "WEST" if int(partition_grid[u.row, u.col]) == 1 else "EAST",
-                "starts_on_non_burnable": bool(dataset.burnable_mask.data[u.row, u.col] == 0),
-                "landcover_code": int(lc[u.row, u.col]),
-                "operating_profile_provenance": u.operating_profile_provenance,
-            }
+            _serialize_terrain_unit(
+                u,
+                partition_name=partition_name_by_code.get(
+                    int(partition_grid[u.row, u.col]),
+                    f"COMP_{int(partition_grid[u.row, u.col])}",
+                ),
+                landcover_code=int(lc[u.row, u.col]),
+                starts_on_non_burnable=bool(dataset.burnable_mask.data[u.row, u.col] == 0),
+            )
             for u in dataset.units
         ]
+        res_cat_summary = dataset.resource_catalogue.summary_dict()
 
         findings = [
             {"code": f.code, "severity": f.severity.value, "component": f.component, "message": f.message}
@@ -712,6 +754,8 @@ class AuthoritativeCatalogue:
             "dataset_name": dataset.dataset_name,
             "dataset_status": dataset.dataset_status,
             "provenance_kind": "SYNTHETIC",
+            "calibration_status": "UNCALIBRATED",
+            "protected_region_vuln_exposure": "UNAVAILABLE",
             "grid": {
                 "rows": int(g.rows),
                 "cols": int(g.cols),
@@ -757,6 +801,12 @@ class AuthoritativeCatalogue:
             "vulnerability_semantics": vuln_s01.output_semantics,
             "weather": weather_steps,
             "units": units,
+            "resource_catalogue_summary": res_cat_summary,
+            "logistics": (
+                {**dataset.logistics.to_dict(), "configured": True}
+                if dataset.logistics is not None
+                else {"configured": False, "depots": [], "water_sources": [], "water_access_points": []}
+            ),
             "layer_provenance": layer_provenance,
             "validation_findings": findings,
         }
@@ -819,6 +869,8 @@ class AuthoritativeCatalogue:
             "dataset_name": rds.dataset_name,
             "dataset_status": rds.dataset_status,
             "provenance_kind": "MEASURED",
+            "calibration_status": "UNCALIBRATED",
+            "protected_region_vuln_exposure": "UNAVAILABLE",
             "grid": {
                 "rows": int(g.rows),
                 "cols": int(g.cols),
@@ -846,7 +898,7 @@ class AuthoritativeCatalogue:
                 "fuel_moisture_pct": _flatten_grid_rounded(est_moist_arr, 1),
                 "heuristic_ignition_risk_score": _flatten_grid_rounded(risk_proxy, 1),
                 "risk_category": rle_encode_u8(risk_cat + 1),
-                "vulnerability_score_s01_proxy": _flatten_grid_rounded(np.zeros_like(elev), 2),
+                "vulnerability_score_s01_proxy": [None] * int(elev.size),
             },
             "landcover_labels": {
                 "10": "Tree cover",
@@ -877,22 +929,25 @@ class AuthoritativeCatalogue:
             "vulnerability_semantics": "ASSET_AND_EXPOSURE_DATA_UNAVAILABLE",
             "weather": est_weather,
             "units": [
-                {
-                    "unit_id": u.unit_id,
-                    "row": int(u.row),
-                    "col": int(u.col),
-                    "travel_speed_m_s": float(u.travel_speed_m_s),
-                    "suppression_capacity_units": float(u.suppression_capacity_units),
-                    "suppression_rate_units_per_min": float(u.suppression_rate_units_per_min),
-                    "cooldown_minutes": float(u.cooldown_minutes),
-                    "initial_status": u.initial_status.value,
-                    "partition": "MAIN",
-                    "starts_on_non_burnable": False,
-                    "landcover_code": int(lc[u.row, u.col]),
-                    "operating_profile_provenance": "SYNTHETIC_DEMO_FLEET_ON_REAL_OOTY_GRID",
-                }
+                _serialize_terrain_unit(
+                    u,
+                    partition_name="MAIN",
+                    landcover_code=int(lc[u.row, u.col]),
+                    starts_on_non_burnable=False,
+                    operating_profile_provenance="SYNTHETIC_DEMO_FLEET_ON_REAL_OOTY_GRID",
+                )
                 for u in demo_units
             ],
+            "resource_catalogue_summary": ResourceCatalogue.from_mixed(
+                demo_units,
+                catalogue_id="real_ooty_demo_resources",
+                provenance_note="SYNTHETIC_DEMO_FLEET_ON_REAL_OOTY_GRID",
+            ).summary_dict(),
+            "logistics": (
+                {**rds.logistics.to_dict(), "configured": True}
+                if rds.logistics is not None
+                else {"configured": False, "depots": [], "water_sources": [], "water_access_points": []}
+            ),
             "layer_provenance": [
                 {
                     "name": "elevation_m",
@@ -946,6 +1001,21 @@ class AuthoritativeCatalogue:
                     "nodata_pct": 0.0,
                     "coverage_pct": 100.0,
                     "limitations": "Explicit uncalibrated estimate for software demonstration only.",
+                },
+                {
+                    "name": "protected_assets_catalogue",
+                    "kind": "UNAVAILABLE",
+                    "provenance": "UNAVAILABLE",
+                    "source_name": "UNAVAILABLE",
+                    "units": "N/A",
+                    "native_resolution": "Unavailable",
+                    "nodata_pct": None,
+                    "coverage_pct": None,
+                    "coverage_status": "UNAVAILABLE",
+                    "limitations": (
+                        "ASSET_EXPOSURE_DATA_UNAVAILABLE — Protected-region vulnerability "
+                        "exposure is currently unavailable."
+                    ),
                 },
             ],
             "validation_findings": [

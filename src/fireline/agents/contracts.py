@@ -7,7 +7,14 @@ from dataclasses import dataclass
 from typing import Any
 
 from fireline.contracts.grid import GridSpec
-from fireline.contracts.units import UnitSpec, UnitStatus
+from fireline.contracts.units import (
+    OperationalResourcePackage,
+    ResourceCatalogue,
+    ResourceLifecycleState,
+    UnitSpec,
+    UnitStatus,
+    unit_status_to_lifecycle_state,
+)
 
 _TOL = 1e-9
 
@@ -213,6 +220,9 @@ class AgentRuntimeState:
     mission_effort_applied_units: float = 0.0
     targets_suppressed_count: int = 0
     resource_consumption_history: tuple[ResourceConsumptionRecord, ...] = ()
+    lifecycle_state: ResourceLifecycleState | None = None
+    water_tank_capacity_litres: float | None = None
+    remaining_water_litres: float | None = None
 
     def __post_init__(self) -> None:
         if not self.unit_id or not self.unit_id.strip():
@@ -295,6 +305,39 @@ class AgentRuntimeState:
         )
         if not isinstance(self.status, UnitStatus):
             object.__setattr__(self, "status", UnitStatus(self.status))
+        if self.lifecycle_state is None:
+            prof = getattr(self.spec, "resource_profile", None)
+            if prof is not None and self.status == self.spec.initial_status:
+                object.__setattr__(self, "lifecycle_state", prof.lifecycle_state)
+            else:
+                object.__setattr__(
+                    self, "lifecycle_state", unit_status_to_lifecycle_state(self.status)
+                )
+        elif not isinstance(self.lifecycle_state, ResourceLifecycleState):
+            object.__setattr__(
+                self, "lifecycle_state", ResourceLifecycleState(str(self.lifecycle_state))
+            )
+
+        if self.water_tank_capacity_litres is not None:
+            cap_w = float(self.water_tank_capacity_litres)
+            if not math.isfinite(cap_w) or cap_w <= 0.0:
+                raise ValueError(
+                    f"Unit {self.unit_id!r}: water_tank_capacity_litres must be > 0 or None."
+                )
+            object.__setattr__(self, "water_tank_capacity_litres", cap_w)
+            if self.remaining_water_litres is not None:
+                rem_w = float(self.remaining_water_litres)
+                if not math.isfinite(rem_w) or rem_w < -_TOL or rem_w > cap_w + _TOL:
+                    raise ValueError(
+                        f"Unit {self.unit_id!r}: remaining_water_litres ({rem_w}) must be in [0, {cap_w}]."
+                    )
+                object.__setattr__(
+                    self, "remaining_water_litres", max(0.0, min(cap_w, rem_w))
+                )
+        elif self.remaining_water_litres is not None:
+            raise ValueError(
+                f"Unit {self.unit_id!r}: remaining_water_litres requires water_tank_capacity_litres."
+            )
 
     @property
     def position(self) -> tuple[int, int]:
@@ -305,11 +348,43 @@ class AgentRuntimeState:
         return max(0.0, self.total_capacity_units - self.remaining_capacity_units)
 
     def to_snapshot_dict(self) -> dict[str, Any]:
+        prof = getattr(self.spec, "resource_profile", None)
+        lc_state = (
+            self.lifecycle_state.value
+            if self.lifecycle_state is not None
+            else unit_status_to_lifecycle_state(self.status).value
+        )
         return {
             "unit_id": self.unit_id,
             "row": int(self.row),
             "col": int(self.col),
             "status": self.status.value,
+            "lifecycle_state": lc_state,
+            "resource_category": self.spec.resource_category.value,
+            "is_abstract_legacy": bool(self.spec.is_abstract_legacy),
+            "personnel_headcount": (
+                prof.total_personnel_headcount if prof is not None else None
+            ),
+            "apparatus_id": (
+                prof.apparatus.apparatus_id
+                if (prof is not None and prof.apparatus is not None)
+                else None
+            ),
+            "apparatus_type": (
+                prof.apparatus.apparatus_type
+                if (prof is not None and prof.apparatus is not None)
+                else None
+            ),
+            "water_tank_capacity_litres": (
+                round(float(self.water_tank_capacity_litres), 1)
+                if self.water_tank_capacity_litres is not None
+                else None
+            ),
+            "remaining_water_litres": (
+                round(float(self.remaining_water_litres), 1)
+                if self.remaining_water_litres is not None
+                else None
+            ),
             "remaining_capacity_units": round(self.remaining_capacity_units, 4),
             "total_capacity_units": round(self.total_capacity_units, 4),
             "remaining_cooldown_minutes": round(self.remaining_cooldown_minutes, 4),
@@ -328,19 +403,28 @@ class AgentRuntimeState:
 
 
 def initialize_agent_states(
-    units: Sequence[UnitSpec],
+    units: Sequence[UnitSpec | OperationalResourcePackage],
     grid: GridSpec,
     *,
     allow_same_cell_occupancy: bool = False,
 ) -> dict[str, AgentRuntimeState]:
-    """Validate UnitSpecs and construct deterministic initial AgentRuntimeStates."""
+    """Validate UnitSpecs or OperationalResourcePackages and construct initial AgentRuntimeStates."""
     seen_ids: set[str] = set()
     seen_cells: dict[tuple[int, int], str] = {}
     states: dict[str, AgentRuntimeState] = {}
 
-    for spec in sorted(units, key=lambda u: u.unit_id):
+    normalized_specs: list[UnitSpec] = []
+    for raw in units:
+        spec = raw.to_unit_spec() if isinstance(raw, OperationalResourcePackage) else raw
         if spec.unit_id in seen_ids:
             raise ValueError(f"Duplicate firefighting unit_id: {spec.unit_id!r}")
+        seen_ids.add(spec.unit_id)
+        normalized_specs.append(spec)
+
+    # Validate crew/apparatus/personnel uniqueness (prevents double-counting across packages)
+    _ = ResourceCatalogue.from_mixed(normalized_specs, catalogue_id="runtime_agents")
+
+    for spec in sorted(normalized_specs, key=lambda u: u.unit_id):
         if not grid.in_bounds(spec.row, spec.col):
             raise ValueError(
                 f"Unit {spec.unit_id!r} position ({spec.row}, {spec.col}) is outside "
@@ -351,8 +435,16 @@ def initialize_agent_states(
             raise ValueError(
                 f"Units {seen_cells[pos]!r} and {spec.unit_id!r} occupy the same initial cell {pos}."
             )
-        seen_ids.add(spec.unit_id)
         seen_cells[pos] = spec.unit_id
+
+        prof = spec.resource_profile
+        water_cap = prof.water_tank_capacity_litres if prof is not None else None
+        water_rem = prof.remaining_water_litres if prof is not None else None
+        lc_state = (
+            prof.lifecycle_state
+            if prof is not None
+            else unit_status_to_lifecycle_state(spec.initial_status)
+        )
 
         states[spec.unit_id] = AgentRuntimeState(
             unit_id=spec.unit_id,
@@ -372,5 +464,8 @@ def initialize_agent_states(
             cooldown_duration_minutes=float(spec.cooldown_minutes),
             remaining_cooldown_minutes=0.0,
             status=spec.initial_status,
+            lifecycle_state=lc_state,
+            water_tank_capacity_litres=water_cap,
+            remaining_water_litres=water_rem,
         )
     return states

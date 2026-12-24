@@ -26,9 +26,14 @@ import numpy as np
 
 from fireline.agents.dispatch import HoldIdleDispatchPolicy
 from fireline.contracts.dataset import FirelineDataset
+from fireline.contracts.grid import is_diagonal_corner_clear
 from fireline.prediction.assets import AssetDataset, rasterize_assets_to_grid
 from fireline.simulation.checkpoint import CausalMode, CheckpointBoundary, SimulationCheckpoint
-from fireline.simulation.engine import advance_checkpoint_one_step
+from fireline.simulation.engine import (
+    _clone_spread_model_for_checkpoint,
+    _execute_single_interval,
+    _resolve_interval_weather,
+)
 from fireline.simulation.spread_baseline import StochasticNeighborBaselineSpread
 from fireline.simulation.state import CellState
 
@@ -150,12 +155,157 @@ class WindShiftStrategicImpact:
         }
 
 
+def _estimate_min_cut_step_by_cell(
+    decision_checkpoint: SimulationCheckpoint,
+    dataset: FirelineDataset,
+) -> dict[tuple[int, int], int] | None:
+    """Admissible lower bound on earliest future step dt>=1 a unit can complete suppression."""
+    ctrl = decision_checkpoint.controller_snapshot
+    if ctrl is None:
+        return None
+    avail_units = [
+        u
+        for u in ctrl.states.values()
+        if u.status.value == "AVAILABLE"
+        and u.remaining_cooldown_minutes <= 1e-9
+        and u.remaining_capacity_units > 1e-6
+    ]
+    if not avail_units:
+        return None
+
+    cs = decision_checkpoint.current_state.cell_state
+    prep = decision_checkpoint.prepared_pre_dispatch
+    step_min = max(1e-6, float(decision_checkpoint.config.step_minutes))
+    cell_m = float(dataset.grid.cell_size_m)
+    eng_r = max(0, int(ctrl.config.dispatch.engagement_range_cells))
+    diag_reach_m = eng_r * math.sqrt(2.0) * cell_m
+
+    burnout_map: dict[tuple[int, int], float] = (
+        prep.burnout_dict() if prep is not None else {}
+    )
+    req_map: dict[tuple[int, int], float] = (
+        prep.req_effort_dict() if prep is not None else {}
+    )
+    elapsed_now = float(decision_checkpoint.next_step_index) * step_min
+
+    src_r, src_c = np.nonzero(cs == int(CellState.BURNING))
+    min_cut: dict[tuple[int, int], int] = {}
+    for r_i, c_i in zip(src_r, src_c):
+        fr, fcol = int(r_i), int(c_i)
+        fc = (fr, fcol)
+        req_e = req_map.get(fc, 18.0)
+        cur_e = float(ctrl.suppression_effort[fr, fcol])
+        rem_e = max(0.0, req_e - cur_e)
+        bt = burnout_map.get(fc)
+        best_dt: int | None = None
+        for u in avail_units:
+            eff = float(u.suppression_effectiveness)
+            if float(u.remaining_capacity_units) * eff < rem_e - 1e-9:
+                continue
+            ur, uc = u.position
+            eucl_m = math.hypot((ur - fr) * cell_m, (uc - fcol) * cell_m)
+            min_travel_m = max(0.0, eucl_m - diag_reach_m)
+            min_eta_min = min_travel_m / max(1e-6, float(u.travel_speed_m_s) * 60.0)
+            eff_rate = max(1e-9, float(u.suppression_rate_units_per_min) * eff)
+            sup_min = rem_e / eff_rate
+            total_min = min_eta_min + sup_min
+            if bt is not None and math.isfinite(bt) and (elapsed_now + total_min) > bt - 0.25:
+                continue
+            dt_lb = max(1, int(math.ceil(total_min / step_min - 1e-9)))
+            if best_dt is None or dt_lb < best_dt:
+                best_dt = dt_lb
+        min_cut[fc] = best_dt if best_dt is not None else 10**9
+    return min_cut
+
+
+def _compute_forward_dag_cut_impact(
+    arrival_step: np.ndarray,
+    max_t: int,
+    vuln_grid: np.ndarray | None,
+    min_cut_step_by_cell: Mapping[tuple[int, int], int] | None,
+    surface_passable: np.ndarray | None = None,
+) -> tuple[dict[tuple[int, int], float], dict[tuple[int, int], float]]:
+    """Measure projected future cells/exposure uniquely severed if source cell fc is cut at dt>=cut_step."""
+    src_r, src_c = np.nonzero(arrival_step == 0)
+    src_cells = [(int(r_i), int(c_i)) for r_i, c_i in zip(src_r, src_c)]
+    if not src_cells or max_t <= 0:
+        return {fc: 0.0 for fc in src_cells}, {fc: 0.0 for fc in src_cells}
+
+    fut_coords: list[tuple[int, int, int]] = []
+    for t in range(1, max_t + 1):
+        rs, cs = np.nonzero(arrival_step == t)
+        for r_i, c_i in zip(rs, cs):
+            fut_coords.append((t, int(r_i), int(c_i)))
+    if not fut_coords:
+        return {fc: 0.0 for fc in src_cells}, {fc: 0.0 for fc in src_cells}
+
+    rows, cols = arrival_step.shape
+    fut_index: dict[tuple[int, int], int] = {
+        (r, c): idx for idx, (_, r, c) in enumerate(fut_coords)
+    }
+    src_set = set(src_cells)
+    n_fut = len(fut_coords)
+    src_parents: list[list[tuple[int, int]]] = [[] for _ in range(n_fut)]
+    dyn_parents: list[list[int]] = [[] for _ in range(n_fut)]
+    fut_vuln = [
+        float(vuln_grid[r, c]) if vuln_grid is not None else 0.0 for _, r, c in fut_coords
+    ]
+    for idx, (t, r, c) in enumerate(fut_coords):
+        for dr, dc in _MOORE8_OFFSETS:
+            nr, nc = r + dr, c + dc
+            if not (0 <= nr < rows and 0 <= nc < cols):
+                continue
+            if surface_passable is not None and not is_diagonal_corner_clear(
+                surface_passable, nr, nc, r, c, require_both_orthogonal=True
+            ):
+                continue
+            pt = int(arrival_step[nr, nc])
+            if pt == 0 and (nr, nc) in src_set:
+                src_parents[idx].append((nr, nc))
+            elif 1 <= pt < t:
+                pidx = fut_index.get((nr, nc))
+                if pidx is not None:
+                    dyn_parents[idx].append(pidx)
+
+    cut_cells: dict[tuple[int, int], float] = {}
+    cut_vuln: dict[tuple[int, int], float] = {}
+    for fc in src_cells:
+        cut_step = int(min_cut_step_by_cell.get(fc, 1)) if min_cut_step_by_cell is not None else 1
+        if cut_step > max_t:
+            cut_cells[fc] = 0.0
+            cut_vuln[fc] = 0.0
+            continue
+        reached = [False] * n_fut
+        sev_c = 0.0
+        sev_v = 0.0
+        for idx, (t, _, _) in enumerate(fut_coords):
+            ok = False
+            for sp in src_parents[idx]:
+                if sp != fc or t < cut_step:
+                    ok = True
+                    break
+            if not ok:
+                for dp in dyn_parents[idx]:
+                    if reached[dp]:
+                        ok = True
+                        break
+            if ok:
+                reached[idx] = True
+            else:
+                sev_c += 1.0
+                sev_v += fut_vuln[idx]
+        cut_cells[fc] = sev_c
+        cut_vuln[fc] = sev_v
+    return cut_cells, cut_vuln
+
+
 def _compute_downstream_dag_attribution(
     arrival_step: np.ndarray,
     max_t: int,
     vuln_grid: np.ndarray | None,
+    surface_passable: np.ndarray | None = None,
 ) -> tuple[dict[tuple[int, int], float], dict[tuple[int, int], float]]:
-    """Attribute each newly ignited cell backward across upstream Moore-8 parents."""
+    """Attribute each newly ignited cell backward across reachable upstream Moore-8 parents."""
     rows, cols = arrival_step.shape
     cell_weight = np.zeros((rows, cols), dtype=np.float64)
     vuln_weight = np.zeros((rows, cols), dtype=np.float64)
@@ -168,6 +318,10 @@ def _compute_downstream_dag_attribution(
             for dr, dc in _MOORE8_OFFSETS:
                 nr, nc = r + dr, c + dc
                 if 0 <= nr < rows and 0 <= nc < cols:
+                    if surface_passable is not None and not is_diagonal_corner_clear(
+                        surface_passable, nr, nc, r, c, require_both_orthogonal=True
+                    ):
+                        continue
                     pt = int(arrival_step[nr, nc])
                     if 0 <= pt < t:
                         parents.append((nr, nc))
@@ -196,28 +350,89 @@ def _project_one_hold_trajectory(
     causal_ckpt: SimulationCheckpoint,
     dataset: FirelineDataset,
     eff_horizon: int,
+    *,
+    weather_timeline: Any | None = None,
 ) -> tuple[np.ndarray, int]:
     """Run one non-mutating HoldIdle projection and return (arrival_step_grid, new_ignited_count)."""
     rows, cols = causal_ckpt.current_state.shape
     arrival = np.full((rows, cols), -1, dtype=np.int32)
-    init_burning = causal_ckpt.current_state.cell_state == int(CellState.BURNING)
+    init_cs = causal_ckpt.current_state.cell_state
+    init_burning = init_cs == int(CellState.BURNING)
     arrival[init_burning] = 0
     already_ever = (
-        (causal_ckpt.current_state.cell_state == int(CellState.BURNING))
-        | (causal_ckpt.current_state.cell_state == int(CellState.BURNED))
-        | (causal_ckpt.current_state.cell_state == int(CellState.SUPPRESSED))
+        (init_cs == int(CellState.BURNING))
+        | (init_cs == int(CellState.BURNED))
+        | (init_cs == int(CellState.SUPPRESSED))
     )
     new_cnt = 0
-    cur = causal_ckpt
-    for dt in range(1, eff_horizon + 1):
-        if cur.completed:
-            break
-        cur = advance_checkpoint_one_step(
-            cur,
-            dataset,
-            override_dispatch_policy=HoldIdleDispatchPolicy(),
+    if causal_ckpt.completed or eff_horizon <= 0:
+        return arrival, new_cnt
+
+    model = _clone_spread_model_for_checkpoint(
+        causal_ckpt.spread_model_snapshot,
+        retain_history=False,
+        freeze_dynamic=False,
+    )
+    controller = (
+        causal_ckpt.controller_snapshot.clone(
+            retain_history=False,
+            dispatch_policy=HoldIdleDispatchPolicy(),
+            freeze_buffers=False,
         )
-        cs = cur.current_state.cell_state
+        if causal_ckpt.controller_snapshot is not None
+        else None
+    )
+    rng = causal_ckpt.restore_rng()
+    ext_cut = (
+        np.array(causal_ckpt.external_suppression_cutoff_minutes, dtype=np.float64, copy=True)
+        if causal_ckpt.external_suppression_cutoff_minutes is not None
+        else None
+    )
+    active_ids = list(causal_ckpt.active_ignition_ids)
+    ever_ignited_mask = np.array(causal_ckpt.ever_ignited_mask, dtype=bool, copy=True)
+    current_state = causal_ckpt.current_state
+    start_step = int(causal_ckpt.next_step_index)
+    cfg = causal_ckpt.config
+
+    for dt in range(1, eff_horizon + 1):
+        step_idx = start_step + dt - 1
+        if step_idx >= int(causal_ckpt.original_horizon_steps):
+            break
+        ws_resolved, _, missing_rep = _resolve_interval_weather(
+            dataset,
+            step_idx,
+            cfg=cfg,
+            model=model,
+            weather_timeline_override=weather_timeline,
+            decision_step=start_step,
+            causal_only=True,
+        )
+        if missing_rep is not None:
+            break
+        prep = causal_ckpt.prepared_pre_dispatch if dt == 1 else None
+        inc_prep = False if dt == 1 else True
+        current_state, _, terminated = _execute_single_interval(
+            step_idx=step_idx,
+            interval_start_state=current_state,
+            dataset=dataset,
+            cfg=cfg,
+            model=model,
+            rng=rng,
+            step_indexed_crn=causal_ckpt.step_indexed_crn,
+            controller=controller,
+            prepared_pre_dispatch=prep,
+            forced_dispatch_plan=None,
+            weather_step_override=ws_resolved,
+            include_prepared_events=inc_prep,
+            external_cutoff_grid=ext_cut,
+            active_ids=active_ids,
+            ever_ignited_mask=ever_ignited_mask,
+            events_log=None,
+            snapshots=None,
+            sim_id=causal_ckpt.simulation_id,
+            by_step={},
+        )
+        cs = current_state.cell_state
         now_ever = (
             (cs == int(CellState.BURNING))
             | (cs == int(CellState.BURNED))
@@ -228,6 +443,8 @@ def _project_one_hold_trajectory(
             arrival[newly] = dt
             new_cnt += int(newly.sum())
             already_ever |= newly
+        if terminated is not None:
+            break
     return arrival, new_cnt
 
 
@@ -237,6 +454,7 @@ def assess_strategic_containment(
     *,
     assets: AssetDataset | None = None,
     config: StrategicPlanConfig | None = None,
+    weather_timeline: Any | None = None,
 ) -> StrategicContainmentAssessment:
     """Compute an immutable longer-horizon strategic containment assessment."""
     t0 = time.perf_counter()
@@ -298,9 +516,19 @@ def assess_strategic_containment(
         "STOCHASTIC_SAMPLE_PROJECTION" if is_stochastic else "DETERMINISTIC_PHYSICS_PROJECTION"
     )
 
+    cs_grid = decision_checkpoint.current_state.cell_state
+    eff_burnable_mask = (
+        bm
+        & (cs_grid != int(CellState.BURNED))
+        & (cs_grid != int(CellState.SUPPRESSED))
+    )
+    min_cut_steps = _estimate_min_cut_step_by_cell(decision_checkpoint, dataset)
+
     sample_new_counts: list[float] = []
     agg_down_cells: dict[tuple[int, int], float] = {}
     agg_down_vuln: dict[tuple[int, int], float] = {}
+    agg_cut_cells: dict[tuple[int, int], float] = {}
+    agg_cut_vuln: dict[tuple[int, int], float] = {}
     agg_vuln_exp = 0.0
     vec_dr = 0.0
     vec_dc = 0.0
@@ -324,12 +552,21 @@ def assess_strategic_containment(
                 seed=rng_seed,
                 rng_state=np.random.default_rng(rng_seed).bit_generator.state,
             )
-        arrival, new_cnt = _project_one_hold_trajectory(ckpt_s, dataset, eff_horizon)
+        arrival, new_cnt = _project_one_hold_trajectory(
+            ckpt_s, dataset, eff_horizon, weather_timeline=weather_timeline
+        )
         sample_new_counts.append(float(new_cnt))
-        dc_map, dv_map = _compute_downstream_dag_attribution(arrival, eff_horizon, vuln_grid)
+        dc_map, dv_map = _compute_downstream_dag_attribution(
+            arrival, eff_horizon, vuln_grid, surface_passable=bm
+        )
+        cc_map, cv_map = _compute_forward_dag_cut_impact(
+            arrival, eff_horizon, vuln_grid, min_cut_steps, surface_passable=bm
+        )
         for fc, val in dc_map.items():
             agg_down_cells[fc] = agg_down_cells.get(fc, 0.0) + val
             agg_down_vuln[fc] = agg_down_vuln.get(fc, 0.0) + dv_map.get(fc, 0.0)
+            agg_cut_cells[fc] = agg_cut_cells.get(fc, 0.0) + cc_map.get(fc, 0.0)
+            agg_cut_vuln[fc] = agg_cut_vuln.get(fc, 0.0) + cv_map.get(fc, 0.0)
         new_mask = arrival > 0
         if vuln_grid is not None and new_mask.any():
             agg_vuln_exp += float(vuln_grid[new_mask].sum())
@@ -353,17 +590,21 @@ def assess_strategic_containment(
         fr, fcol = fc
         mean_down = agg_down_cells[fc] / n_samples
         mean_dv = agg_down_vuln.get(fc, 0.0) / n_samples
+        mean_cut = agg_cut_cells.get(fc, 0.0) / n_samples
+        mean_cv = agg_cut_vuln.get(fc, 0.0) / n_samples
         burnable_nbrs = 0
         for dr, dc in _MOORE8_OFFSETS:
             nr, nc = fr + dr, fcol + dc
-            if 0 <= nr < rows and 0 <= nc < cols and bm[nr, nc]:
+            if 0 <= nr < rows and 0 <= nc < cols and eff_burnable_mask[nr, nc]:
+                if not is_diagonal_corner_clear(bm, fr, fcol, nr, nc, require_both_orthogonal=True):
+                    continue
                 burnable_nbrs += 1
         is_choke = (
             burnable_nbrs <= cfg.chokepoint_max_burnable_neighbors
-            and mean_down >= cfg.chokepoint_min_downstream_cells
+            and (mean_down >= cfg.chokepoint_min_downstream_cells or mean_cut >= cfg.chokepoint_min_downstream_cells)
         )
-        # Priority equals downstream projected spread cells + vulnerability exposure (no magic hacks).
-        prio = mean_down + mean_dv
+        # Priority combines fractional DAG flow, exact forward-cut impact, and vulnerability exposure.
+        prio = mean_down + mean_cut + mean_dv + mean_cv
         down_map[fc] = mean_down
         prio_map[fc] = prio
         if is_choke:

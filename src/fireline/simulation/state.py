@@ -37,6 +37,7 @@ LEGAL_TRANSITIONS: dict[CellState, frozenset[CellState]] = {
 
 # Precomputed 5x5 boolean lookup matrix for fast vectorized transition validation.
 _MAX_STATE_CODE = int(CellState.SUPPRESSED)
+HARD_MAX_OPERATIONAL_HORIZON_STEPS: int = 1440
 _LEGAL_TRANSITION_MATRIX = np.zeros((_MAX_STATE_CODE + 1, _MAX_STATE_CODE + 1), dtype=bool)
 for _src, _dsts in LEGAL_TRANSITIONS.items():
     for _dst in _dsts:
@@ -133,10 +134,46 @@ class SimulationConfig:
     early_stop: bool = True
     simulation_id: str | None = None
     enable_agents: bool = False
+    max_operational_horizon_steps: int = 288
+    weather_continuation_policy: Any | None = None
+    require_humidity_input: bool = False
+    require_temperature_input: bool = False
+    strict_weather_continuity: bool = False
 
     def __post_init__(self) -> None:
-        if self.horizon_steps <= 0:
+        if isinstance(self.horizon_steps, bool) or self.horizon_steps <= 0:
             raise ValueError(f"horizon_steps must be > 0, got {self.horizon_steps}")
+        if (
+            isinstance(self.max_operational_horizon_steps, bool)
+            or not isinstance(self.max_operational_horizon_steps, int)
+            or self.max_operational_horizon_steps <= 0
+            or self.max_operational_horizon_steps > HARD_MAX_OPERATIONAL_HORIZON_STEPS
+        ):
+            raise ValueError(
+                "max_operational_horizon_steps must be an int in "
+                f"[1, {HARD_MAX_OPERATIONAL_HORIZON_STEPS}], got {self.max_operational_horizon_steps!r}"
+            )
+        if int(self.horizon_steps) > int(self.max_operational_horizon_steps):
+            raise ValueError(
+                f"horizon_steps ({self.horizon_steps}) exceeds bounded "
+                f"max_operational_horizon_steps ({self.max_operational_horizon_steps})."
+            )
+        if self.weather_continuation_policy is not None:
+            from fireline.contracts.weather_continuity import WeatherContinuationPolicy
+
+            if not isinstance(self.weather_continuation_policy, WeatherContinuationPolicy):
+                object.__setattr__(
+                    self,
+                    "weather_continuation_policy",
+                    WeatherContinuationPolicy(self.weather_continuation_policy),
+                )
+        for flag_name, flag_val in (
+            ("require_humidity_input", self.require_humidity_input),
+            ("require_temperature_input", self.require_temperature_input),
+            ("strict_weather_continuity", self.strict_weather_continuity),
+        ):
+            if not isinstance(flag_val, bool):
+                raise TypeError(f"{flag_name} must be bool, got {type(flag_val).__name__}")
         if self.step_minutes <= 0:
             raise ValueError(f"step_minutes must be > 0, got {self.step_minutes}")
         if (

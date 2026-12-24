@@ -140,6 +140,7 @@ def evaluate_candidates(
     *,
     assets: AssetDataset | None = None,
     config: EvaluationConfig | None = None,
+    weather_timeline: Any | None = None,
 ) -> EvaluationBatchResult:
     """Evaluate complete candidate first-step plans fairly via isolated counterfactual rollouts.
 
@@ -641,6 +642,7 @@ def evaluate_candidates(
                     assets=assets_for_rollout,
                     step_indexed_crn=use_crn,
                     rollout_seed=(rep_seed if is_stochastic else None),
+                    weather_timeline=weather_timeline,
                 )
                 rollout_returned = True
                 rollout_calls_executed += 1

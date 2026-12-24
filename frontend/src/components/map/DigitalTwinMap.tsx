@@ -27,6 +27,7 @@ import {
   MOISTURE_RAMP,
   RISK_RAMP,
   SLOPE_RAMP,
+  UNAVAILABLE_CELL_RGB,
   UNIT_STATUS_COLORS,
   VULNERABILITY_RAMP,
   sampleRamp,
@@ -55,10 +56,19 @@ function computeHillshade(
     const rN = Math.max(0, r - 1);
     const rS = Math.min(rows - 1, r + 1);
     for (let c = 0; c < cols; c++) {
+      const eC = elev[r * cols + c];
+      if (!Number.isFinite(eC)) {
+        shade[r * cols + c] = 1.0;
+        continue;
+      }
       const cW = Math.max(0, c - 1);
       const cE = Math.min(cols - 1, c + 1);
-      const dzdx = (elev[r * cols + cE] - elev[r * cols + cW]) / (2 * cellSizeM);
-      const dzdy = (elev[rS * cols + c] - elev[rN * cols + c]) / (2 * cellSizeM);
+      const eW = Number.isFinite(elev[r * cols + cW]) ? elev[r * cols + cW] : eC;
+      const eE = Number.isFinite(elev[r * cols + cE]) ? elev[r * cols + cE] : eC;
+      const eN = Number.isFinite(elev[rN * cols + c]) ? elev[rN * cols + c] : eC;
+      const eS = Number.isFinite(elev[rS * cols + c]) ? elev[rS * cols + c] : eC;
+      const dzdx = (eE - eW) / (2 * cellSizeM);
+      const dzdy = (eS - eN) / (2 * cellSizeM);
       const slope = Math.atan(Math.sqrt(dzdx * dzdx + dzdy * dzdy) * 2.1);
       const aspect = Math.atan2(dzdy, -dzdx);
       const val =
@@ -93,6 +103,12 @@ export function DigitalTwinMap() {
     showWindVectors,
     showRealContext,
     smoothFireContours,
+    showPredictedFronts,
+    setShowPredictedFronts,
+    predictionHorizonMin,
+    setPredictionHorizonMin,
+    policyMode,
+    hcmapcState,
     mapViewMode,
     setMapViewMode,
     selectedCell,
@@ -208,6 +224,7 @@ export function DigitalTwinMap() {
           const hs = hillshade[idx];
 
           let rgb: RGB;
+          let isUnavailableCell = false;
           if (isWater && baseLayer !== 'partition') {
             rgb = (r + c) % 2 === 0 ? [24, 68, 108] : [28, 76, 118];
           } else {
@@ -224,48 +241,84 @@ export function DigitalTwinMap() {
                 break;
               }
               case 'fuel': {
-                const t = (effective_fuel_load_kg_m2[idx] - fMin) / (fMax - fMin || 1);
-                rgb = burnable_mask[idx] === 1 ? sampleRamp(FUEL_RAMP, t) : [26, 35, 44];
+                const val = effective_fuel_load_kg_m2[idx];
+                if (burnable_mask[idx] !== 1) {
+                  rgb = [26, 35, 44];
+                } else if (Number.isFinite(val) && Number.isFinite(fMin) && Number.isFinite(fMax)) {
+                  rgb = sampleRamp(FUEL_RAMP, (val - fMin) / (fMax - fMin || 1));
+                } else {
+                  rgb = UNAVAILABLE_CELL_RGB;
+                  isUnavailableCell = true;
+                }
                 break;
               }
               case 'moisture': {
-                const t = (fuel_moisture_pct[idx] - mMin) / (mMax - mMin || 1);
-                rgb = sampleRamp(MOISTURE_RAMP, t);
+                const val = fuel_moisture_pct[idx];
+                if (Number.isFinite(val) && Number.isFinite(mMin) && Number.isFinite(mMax)) {
+                  rgb = sampleRamp(MOISTURE_RAMP, (val - mMin) / (mMax - mMin || 1));
+                } else {
+                  rgb = UNAVAILABLE_CELL_RGB;
+                  isUnavailableCell = true;
+                }
                 break;
               }
               case 'slope': {
-                const t = (slope_deg[idx] - sMin) / (sMax - sMin || 1);
-                rgb = sampleRamp(SLOPE_RAMP, t);
+                const val = slope_deg[idx];
+                if (Number.isFinite(val) && Number.isFinite(sMin) && Number.isFinite(sMax)) {
+                  rgb = sampleRamp(SLOPE_RAMP, (val - sMin) / (sMax - sMin || 1));
+                } else {
+                  rgb = UNAVAILABLE_CELL_RGB;
+                  isUnavailableCell = true;
+                }
                 break;
               }
               case 'risk': {
                 const val = heuristic_ignition_risk_score[idx];
-                rgb =
-                  burnable_mask[idx] === 1 && Number.isFinite(val)
-                    ? sampleRamp(RISK_RAMP, val / 100)
-                    : [24, 33, 44];
+                if (burnable_mask[idx] !== 1) {
+                  rgb = [24, 33, 44];
+                } else if (Number.isFinite(val)) {
+                  rgb = sampleRamp(RISK_RAMP, val / 100);
+                } else {
+                  rgb = UNAVAILABLE_CELL_RGB;
+                  isUnavailableCell = true;
+                }
                 break;
               }
               case 'vulnerability': {
                 const val = vulnerability_score_s01_proxy[idx];
-                rgb =
+                if (
                   dataMode === 'MODE_A_SYNTHETIC' &&
                   burnable_mask[idx] === 1 &&
                   Number.isFinite(val)
-                    ? sampleRamp(VULNERABILITY_RAMP, val / 100)
-                    : [24, 33, 44];
+                ) {
+                  rgb = sampleRamp(VULNERABILITY_RAMP, val / 100);
+                } else if (dataMode === 'MODE_A_SYNTHETIC' && burnable_mask[idx] !== 1) {
+                  rgb = [24, 33, 44];
+                } else {
+                  rgb = UNAVAILABLE_CELL_RGB;
+                  isUnavailableCell = true;
+                }
                 break;
               }
               case 'terrain':
               default: {
-                const t = (elevation_m[idx] - eMin) / (eMax - eMin || 1);
+                const val = elevation_m[idx];
                 if (lc === 50) rgb = [84, 92, 104];
                 else if (lc === 60) rgb = [88, 84, 78];
-                else rgb = sampleRamp(ELEVATION_RAMP, t);
+                else if (Number.isFinite(val) && Number.isFinite(eMin) && Number.isFinite(eMax)) {
+                  rgb = sampleRamp(ELEVATION_RAMP, (val - eMin) / (eMax - eMin || 1));
+                } else {
+                  rgb = UNAVAILABLE_CELL_RGB;
+                  isUnavailableCell = true;
+                }
                 break;
               }
             }
-            if (baseLayer === 'terrain' || baseLayer === 'landcover' || baseLayer === 'fuel') {
+            if (
+              !isUnavailableCell &&
+              Number.isFinite(hs) &&
+              (baseLayer === 'terrain' || baseLayer === 'landcover' || baseLayer === 'fuel')
+            ) {
               rgb = [
                 Math.min(255, Math.round(rgb[0] * hs)),
                 Math.min(255, Math.round(rgb[1] * hs)),
@@ -482,6 +535,87 @@ export function DigitalTwinMap() {
     dataMode,
   ]);
 
+  const hcmapcLiveMatch = Boolean(
+    hcmapcState && hcmapcState.current_step === currentStep,
+  );
+
+  const predictedOverlayData = useMemo(() => {
+    if (
+      !showPredictedFronts ||
+      !simulationOverlaysEnabled ||
+      mapViewMode !== '2D' ||
+      !hcmapcState?.predicted_fire_fronts
+    ) {
+      return null;
+    }
+    const pf = hcmapcState.predicted_fire_fronts;
+    if (!pf.available || pf.decision_step !== currentStep) {
+      return {
+        available: false as const,
+        reason:
+          pf.decision_step !== currentStep
+            ? `Live prediction at Step ${pf.decision_step} (scrubbed to Step ${currentStep})`
+            : pf.reason === 'PRE_DETECTION_CAUSAL_HOLD'
+              ? 'Pre-detection causal hold active'
+              : 'No active fire forecast at current checkpoint',
+      };
+    }
+    const snap = pf.horizons[String(predictionHorizonMin)];
+    if (!snap || !snap.available) {
+      return {
+        available: false as const,
+        reason: snap?.unavailable_reason ?? `No +${predictionHorizonMin}m horizon forecast`,
+      };
+    }
+    const recommendedCells = new Set<string>();
+    for (const opp of Object.values(pf.interception_opportunities.recommended_assignments_by_unit)) {
+      recommendedCells.add(`${opp.engagement_cell[0]},${opp.engagement_cell[1]}`);
+    }
+    const interceptionMarkers = new Map<
+      string,
+      { row: number; col: number; recommended: boolean; unitId: string; etaMin: number }
+    >();
+    for (const opp of pf.interception_opportunities.safe_opportunities) {
+      const key = `${opp.engagement_cell[0]},${opp.engagement_cell[1]}`;
+      const isRec = recommendedCells.has(key);
+      if (!interceptionMarkers.has(key) || isRec) {
+        interceptionMarkers.set(key, {
+          row: opp.engagement_cell[0],
+          col: opp.engagement_cell[1],
+          recommended: isRec,
+          unitId: opp.unit_id,
+          etaMin: opp.resource_eta_minutes,
+        });
+      }
+    }
+    for (const opp of Object.values(pf.interception_opportunities.recommended_assignments_by_unit)) {
+      const key = `${opp.engagement_cell[0]},${opp.engagement_cell[1]}`;
+      interceptionMarkers.set(key, {
+        row: opp.engagement_cell[0],
+        col: opp.engagement_cell[1],
+        recommended: true,
+        unitId: opp.unit_id,
+        etaMin: opp.resource_eta_minutes,
+      });
+    }
+    const spotCoords = new Map<string, [number, number]>();
+    for (const sp of pf.spot_fire_risk_cells) {
+      spotCoords.set(`${sp.cell[0]},${sp.cell[1]}`, sp.cell);
+    }
+    for (const c of snap.spot_fire_risk_cells) {
+      spotCoords.set(`${c[0]},${c[1]}`, c);
+    }
+    return {
+      available: true as const,
+      perimeterCells: snap.predicted_perimeter_cells,
+      burningCells: snap.predicted_burning_cells ?? [],
+      spotCells: Array.from(spotCoords.values()),
+      interceptions: Array.from(interceptionMarkers.values()),
+      growthRate: snap.expected_perimeter_growth_ha_per_step,
+      predictedAreaHa: snap.predicted_affected_area_ha,
+    };
+  }, [showPredictedFronts, simulationOverlaysEnabled, mapViewMode, hcmapcState, currentStep, predictionHorizonMin]);
+
   const activeRoutes = useMemo(() => {
     if (!showRoutes || !simulationOverlaysEnabled) return [];
     if (previewCandidateRoutes && scenario?.optimization && selectedCandidateId) {
@@ -499,8 +633,29 @@ export function DigitalTwinMap() {
             fire_cell: a.fire_cell,
             color: '#F0B44C',
             isPreview: true,
+            isReserve: false,
+            isCoalition: false,
           }));
       }
+    }
+    if (policyMode === 'hcmapc' && hcmapcLiveMatch && hcmapcState) {
+      return hcmapcState.active_units
+        .filter((u) => u.planned_route.length >= 2)
+        .map((u) => ({
+          key: `hc-${u.unit_id}`,
+          unit_id: u.unit_id,
+          waypoints: u.planned_route,
+          engagement_cell: u.destination,
+          fire_cell: u.target_fire_cell,
+          color: u.is_reserve_mobilised || u.lifecycle_state === 'MOBILISING'
+            ? '#F0B44C'
+            : u.is_coalition_member
+              ? '#70CFC2'
+              : '#64B0E0',
+          isPreview: false,
+          isReserve: u.is_reserve_mobilised || u.lifecycle_state === 'MOBILISING',
+          isCoalition: u.is_coalition_member,
+        }));
     }
     if (!activeRun) return [];
     const byUnit = new Map<
@@ -528,8 +683,21 @@ export function DigitalTwinMap() {
       fire_cell: rt.fire_cell,
       color: '#64B0E0',
       isPreview: false,
+      isReserve: false,
+      isCoalition: false,
     }));
-  }, [showRoutes, previewCandidateRoutes, scenario, selectedCandidateId, activeRun, currentStep]);
+  }, [
+    showRoutes,
+    simulationOverlaysEnabled,
+    previewCandidateRoutes,
+    scenario,
+    selectedCandidateId,
+    policyMode,
+    hcmapcLiveMatch,
+    hcmapcState,
+    activeRun,
+    currentStep,
+  ]);
 
   const weather =
     dataMode !== 'MODE_B_REAL_CONTEXT'
@@ -659,8 +827,42 @@ export function DigitalTwinMap() {
           })}
         </div>
 
-        {/* Right: Optional 2D / 3D View Switcher + active mode status pill */}
-        <div className="order-2 flex items-center gap-2 sm:order-3">
+        {/* Right: Predicted Front Toggle + Optional 2D / 3D View Switcher */}
+        <div className="order-2 flex flex-wrap items-center gap-2 sm:order-3">
+          {simulationOverlaysEnabled && mapViewMode === '2D' && (
+            <div className="flex items-center gap-1 rounded-lg border border-border-subtle bg-card p-0.5 text-[11px]">
+              <button
+                type="button"
+                onClick={() => setShowPredictedFronts(!showPredictedFronts)}
+                aria-pressed={showPredictedFronts}
+                title="Opt-in predicted fire fronts (+30/+60/+90m) and safe interception markers (strictly distinct from observed fire)"
+                className={`cursor-pointer rounded-md px-2 py-1 font-medium transition-colors whitespace-nowrap ${
+                  showPredictedFronts
+                    ? 'bg-[#342815] text-[#F2C36B] ring-1 ring-[#856124]'
+                    : 'text-text-muted hover:text-text-primary'
+                }`}
+              >
+                Pred. Fronts
+              </button>
+              {showPredictedFronts &&
+                ([30, 60, 90] as const).map((h) => (
+                  <button
+                    key={h}
+                    type="button"
+                    onClick={() => setPredictionHorizonMin(h)}
+                    aria-pressed={predictionHorizonMin === h}
+                    className={`cursor-pointer rounded px-1.5 py-0.5 font-mono text-[10.5px] transition-colors ${
+                      predictionHorizonMin === h
+                        ? 'bg-elevated text-[#F5C975]'
+                        : 'text-text-dim hover:text-text-secondary'
+                    }`}
+                  >
+                    +{h}m
+                  </button>
+                ))}
+            </div>
+          )}
+
           {previewCandidateRoutes && selectedCandidateId && (
             <div className="flex items-center gap-1.5 rounded-md border border-[#856124] bg-[#342815] px-2.5 py-1 font-mono text-[11px] text-[#F2C36B]">
               <span>Route Preview ({selectedCandidateId.slice(0, 10)})</span>
@@ -697,7 +899,7 @@ export function DigitalTwinMap() {
               type="button"
               onClick={() => setMapViewMode('3D')}
               aria-pressed={mapViewMode === '3D'}
-              title="Experimental offline 3D terrain heightfield (same exact 64×64 dataset)"
+              title="Offline 3D terrain heightfield (same exact 64×64 dataset)"
               className={`flex cursor-pointer items-center gap-1 rounded-md px-2.5 py-1 transition-colors ${
                 mapViewMode === '3D'
                   ? 'bg-accent-soft text-accent-bright ring-1 ring-accent/60'
@@ -780,15 +982,19 @@ export function DigitalTwinMap() {
               if (!dragRef.current.active) setHoverCell(null);
             }}
           >
-            {/* Pinned partition labels (never collide with toolbar or WindCompass) */}
-            {terrain && dataMode === 'MODE_A_SYNTHETIC' && (
-              <div className="pointer-events-none absolute left-4 right-4 top-2 z-10 hidden items-center justify-between font-mono text-[10px] font-medium uppercase tracking-wider text-text-dim sm:flex xl:right-[212px]">
-                <span className="rounded bg-[#090F15]/85 px-1.5 py-0.5">
-                  WEST · {terrain.partition_stats.WEST?.units.join(', ') || '—'}
-                </span>
-                <span className="rounded bg-[#090F15]/85 px-1.5 py-0.5">
-                  EAST · {terrain.partition_stats.EAST?.units.join(', ') || '—'}
-                </span>
+            {/* Pinned dynamic partition labels (never hardcoded to WEST/EAST or 4 units) */}
+            {terrain && Object.keys(terrain.partition_stats).length > 0 && (
+              <div className="pointer-events-none absolute left-4 right-4 top-2 z-10 hidden flex-wrap items-center justify-between gap-2 font-mono text-[10px] font-medium uppercase tracking-wider text-text-dim sm:flex xl:right-[212px]">
+                {Object.entries(terrain.partition_stats).map(([partName, pstat]) => (
+                  <span key={partName} className="rounded bg-[#090F15]/85 px-1.5 py-0.5">
+                    {partName} · {pstat.units.length > 0 ? pstat.units.join(', ') : '—'}
+                  </span>
+                ))}
+              </div>
+            )}
+            {predictedOverlayData && !predictedOverlayData.available && (
+              <div className="pointer-events-none absolute bottom-2 left-3 z-10 rounded-md border border-[#856124] bg-[#090F15]/90 px-2 py-1 font-mono text-[10.5px] text-[#F2C36B]">
+                {predictedOverlayData.reason}
               </div>
             )}
             <div
@@ -811,6 +1017,88 @@ export function DigitalTwinMap() {
                 viewBox={`0 0 ${canvasW} ${canvasH}`}
                 className="pointer-events-none absolute inset-0 h-full w-full"
               >
+                <defs>
+                  <pattern
+                    id="predicted-front-hatch"
+                    width="4"
+                    height="4"
+                    patternTransform="rotate(45 0 0)"
+                    patternUnits="userSpaceOnUse"
+                  >
+                    <line
+                      x1="0"
+                      y1="0"
+                      x2="0"
+                      y2="4"
+                      stroke="rgba(240, 180, 76, 0.52)"
+                      strokeWidth="1.4"
+                    />
+                  </pattern>
+                </defs>
+
+                {/* Opt-in Predicted Front (+30/+60/+90m), Spot Risk & Interception Overlay */}
+                {predictedOverlayData?.available && (
+                  <g>
+                    {predictedOverlayData.perimeterCells.map(([r, c]) => (
+                      <rect
+                        key={`pred-perim-${r}-${c}`}
+                        x={c * CELL_PX + 0.5}
+                        y={r * CELL_PX + 0.5}
+                        width={CELL_PX - 1}
+                        height={CELL_PX - 1}
+                        fill="rgba(240, 180, 76, 0.12)"
+                        stroke="#F0B44C"
+                        strokeWidth="0.9"
+                        strokeDasharray="2.5 2"
+                      />
+                    ))}
+                    {predictedOverlayData.burningCells.map(([r, c]) => (
+                      <rect
+                        key={`pred-burn-${r}-${c}`}
+                        x={c * CELL_PX + 0.5}
+                        y={r * CELL_PX + 0.5}
+                        width={CELL_PX - 1}
+                        height={CELL_PX - 1}
+                        fill="url(#predicted-front-hatch)"
+                        stroke="#F59E0B"
+                        strokeWidth="1"
+                        strokeDasharray="3 1.5"
+                      />
+                    ))}
+                    {predictedOverlayData.spotCells.map(([r, c]) => (
+                      <rect
+                        key={`spot-risk-${r}-${c}`}
+                        x={c * CELL_PX + 0.75}
+                        y={r * CELL_PX + 0.75}
+                        width={CELL_PX - 1.5}
+                        height={CELL_PX - 1.5}
+                        fill="rgba(234, 177, 212, 0.14)"
+                        stroke="#EAB1D4"
+                        strokeWidth="1.3"
+                        strokeDasharray="1.5 2"
+                      />
+                    ))}
+                    {predictedOverlayData.interceptions.map((m) => {
+                      const ix = (m.col + 0.5) * CELL_PX;
+                      const iy = (m.row + 0.5) * CELL_PX;
+                      return (
+                        <g key={`int-${m.row}-${m.col}`} transform={`translate(${ix} ${iy})`}>
+                          <circle
+                            r={m.recommended ? 6.2 : 5}
+                            fill="rgba(9, 15, 21, 0.65)"
+                            stroke={m.recommended ? '#70CFC2' : '#55B7AA'}
+                            strokeWidth={m.recommended ? '1.5' : '1.1'}
+                          />
+                          <polygon
+                            points="0,-3.8 3.8,0 0,3.8 -3.8,0"
+                            fill={m.recommended ? '#70CFC2' : '#55B7AA'}
+                          />
+                        </g>
+                      );
+                    })}
+                  </g>
+                )}
+
                 {/* Wind propagation vectors */}
                 {showWindVectors &&
                   weather &&
@@ -845,7 +1133,7 @@ export function DigitalTwinMap() {
                         fill="none"
                         stroke={rt.color}
                         strokeWidth="2.1"
-                        strokeDasharray={rt.isPreview ? '6 4' : '4 3'}
+                        strokeDasharray={rt.isPreview ? '6 4' : rt.isReserve ? '4 3' : undefined}
                         strokeLinecap="round"
                         strokeLinejoin="round"
                       />
@@ -857,6 +1145,7 @@ export function DigitalTwinMap() {
                           fill="none"
                           stroke={rt.color}
                           strokeWidth="1.6"
+                          strokeDasharray={rt.isReserve || rt.isPreview ? '2.5 2' : undefined}
                         />
                       )}
                     </g>
@@ -945,52 +1234,141 @@ export function DigitalTwinMap() {
                     );
                   })}
 
-                {/* Firefighting Units (U01-U04) */}
+                {/* Firefighting Units: solid physical units vs dashed mobilising reserves */}
                 {showUnits &&
                   simulationOverlaysEnabled &&
-                  units.map((u) => {
-                    const cx = (u.col + 0.5) * CELL_PX;
-                    const cy = (u.row + 0.5) * CELL_PX;
-                    const st = UNIT_STATUS_COLORS[u.status];
-                    const capPct =
-                      u.total_capacity_units > 0
-                        ? Math.max(0, Math.min(1, u.remaining_capacity_units / u.total_capacity_units))
-                        : 0;
-                    const rArc = 12;
-                    const circ = 2 * Math.PI * rArc;
-                    return (
-                      <g key={u.unit_id} transform={`translate(${cx} ${cy})`}>
-                        {u.status === 'SUPPRESSING' && (
-                          <circle
-                            r="17"
-                            fill="none"
-                            stroke="#6BD3C7"
-                            strokeWidth="1.6"
-                            className="pulse-ring"
-                          />
-                        )}
-                        <circle r="11" fill="#121C25" stroke="#374857" strokeWidth="1.5" />
-                        <circle
-                          r={rArc}
-                          fill="none"
-                          stroke={st.hex}
-                          strokeWidth="2.4"
-                          strokeDasharray={`${circ * capPct} ${circ}`}
-                          transform="rotate(-90)"
-                        />
-                        <text
-                          y="3.3"
-                          textAnchor="middle"
-                          fill="#EDF2F4"
-                          fontSize="8.5"
-                          fontFamily="monospace"
-                          fontWeight="700"
-                        >
-                          {u.unit_id}
-                        </text>
-                      </g>
-                    );
-                  })}
+                  (policyMode === 'hcmapc' && hcmapcLiveMatch && hcmapcState
+                    ? hcmapcState.active_units.map((u) => {
+                        const cx = (u.col + 0.5) * CELL_PX;
+                        const cy = (u.row + 0.5) * CELL_PX;
+                        const st = UNIT_STATUS_COLORS[u.status] ?? UNIT_STATUS_COLORS.AVAILABLE;
+                        const isReserveStaging =
+                          u.lifecycle_state === 'MOBILISING' ||
+                          u.location_kind === 'STAGING_DEPOT' ||
+                          (u.is_reserve_mobilised && u.actual_arrival_step === null);
+                        const capPct =
+                          u.total_capacity_units && u.total_capacity_units > 0 && u.remaining_capacity_units !== null
+                            ? Math.max(0, Math.min(1, u.remaining_capacity_units / u.total_capacity_units))
+                            : 0;
+                        const rArc = 12;
+                        const circ = 2 * Math.PI * rArc;
+                        return (
+                          <g key={u.unit_id} transform={`translate(${cx} ${cy})`}>
+                            {u.status === 'SUPPRESSING' && !isReserveStaging && (
+                              <circle
+                                r="17"
+                                fill="none"
+                                stroke="#6BD3C7"
+                                strokeWidth="1.6"
+                                className="pulse-ring"
+                              />
+                            )}
+                            {isReserveStaging ? (
+                              <>
+                                <circle
+                                  r="11.5"
+                                  fill="rgba(18, 28, 37, 0.78)"
+                                  stroke="#F0B44C"
+                                  strokeWidth="1.8"
+                                  strokeDasharray="3 2"
+                                />
+                                <text
+                                  y="3.3"
+                                  textAnchor="middle"
+                                  fill="#F5C975"
+                                  fontSize="8"
+                                  fontFamily="monospace"
+                                  fontWeight="700"
+                                >
+                                  {u.unit_id}
+                                </text>
+                                {u.eta_step !== null && (
+                                  <text
+                                    y="19"
+                                    textAnchor="middle"
+                                    fill="#F2C36B"
+                                    fontSize="7.5"
+                                    fontFamily="monospace"
+                                    fontWeight="600"
+                                  >
+                                    ETA S{u.eta_step}
+                                  </text>
+                                )}
+                              </>
+                            ) : (
+                              <>
+                                <circle
+                                  r="11"
+                                  fill="#121C25"
+                                  stroke={u.is_coalition_member ? '#70CFC2' : '#374857'}
+                                  strokeWidth={u.is_coalition_member ? '2' : '1.5'}
+                                />
+                                <circle
+                                  r={rArc}
+                                  fill="none"
+                                  stroke={st.hex}
+                                  strokeWidth="2.4"
+                                  strokeDasharray={`${circ * capPct} ${circ}`}
+                                  transform="rotate(-90)"
+                                />
+                                <text
+                                  y="3.3"
+                                  textAnchor="middle"
+                                  fill="#EDF2F4"
+                                  fontSize="8.5"
+                                  fontFamily="monospace"
+                                  fontWeight="700"
+                                >
+                                  {u.unit_id}
+                                </text>
+                              </>
+                            )}
+                          </g>
+                        );
+                      })
+                    : units.map((u) => {
+                        const cx = (u.col + 0.5) * CELL_PX;
+                        const cy = (u.row + 0.5) * CELL_PX;
+                        const st = UNIT_STATUS_COLORS[u.status];
+                        const capPct =
+                          u.total_capacity_units > 0
+                            ? Math.max(0, Math.min(1, u.remaining_capacity_units / u.total_capacity_units))
+                            : 0;
+                        const rArc = 12;
+                        const circ = 2 * Math.PI * rArc;
+                        return (
+                          <g key={u.unit_id} transform={`translate(${cx} ${cy})`}>
+                            {u.status === 'SUPPRESSING' && (
+                              <circle
+                                r="17"
+                                fill="none"
+                                stroke="#6BD3C7"
+                                strokeWidth="1.6"
+                                className="pulse-ring"
+                              />
+                            )}
+                            <circle r="11" fill="#121C25" stroke="#374857" strokeWidth="1.5" />
+                            <circle
+                              r={rArc}
+                              fill="none"
+                              stroke={st.hex}
+                              strokeWidth="2.4"
+                              strokeDasharray={`${circ * capPct} ${circ}`}
+                              transform="rotate(-90)"
+                            />
+                            <text
+                              y="3.3"
+                              textAnchor="middle"
+                              fill="#EDF2F4"
+                              fontSize="8.5"
+                              fontFamily="monospace"
+                              fontWeight="700"
+                            >
+                              {u.unit_id}
+                            </text>
+                          </g>
+                        );
+                      }))}
 
                 {/* Hovered cell */}
                 {hoverCell && (
@@ -1022,7 +1400,7 @@ export function DigitalTwinMap() {
           </div>
         )}
 
-        {/* Right-edge floating WindCompass (2xl+ only to keep 1024/1280 map spotless) + CellInspector */}
+        {/* Right-edge floating WindCompass (xl+ only to keep 1024/1280 map spotless) + CellInspector */}
         <div className="pointer-events-none absolute right-3 top-3 z-10 hidden flex-col items-end gap-2 sm:flex">
           <div className="pointer-events-auto hidden xl:block">
             <WindCompass />
@@ -1033,16 +1411,14 @@ export function DigitalTwinMap() {
             </div>
           )}
         </div>
-
-        {/* Mobile cell inspector overlay when cell selected */}
-        {selectedCell && (
-          <div className="pointer-events-none absolute inset-x-2 bottom-2 top-2 z-20 flex items-end justify-center sm:hidden">
-            <div className="pointer-events-auto flex max-h-full w-full justify-center">
-              <CellInspector />
-            </div>
-          </div>
-        )}
       </div>
+
+      {/* Non-occluding Mobile CellInspector cleanly docked below the 64×64 map square on < sm */}
+      {selectedCell && (
+        <div className="flex justify-center border-t border-border-subtle bg-void px-3 py-2.5 sm:hidden">
+          <CellInspector />
+        </div>
+      )}
 
       {/* Docked Bottom Map Legend + Scale Bar + Zoom Strip (z-10 stays beneath open LayerControlPanel drawer) */}
       <div className="z-10 flex shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1.5 border-t border-border-subtle bg-surface px-2.5 py-1.5 sm:px-3 sm:py-2">

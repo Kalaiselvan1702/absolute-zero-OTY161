@@ -1,4 +1,8 @@
 {
+  "fixture_status": "LEGACY_EXPERIMENTAL_SNAPSHOT",
+  "calibration_status": "UNCALIBRATED",
+  "protected_region_vuln_exposure": "UNAVAILABLE",
+  "legacy_note": "Archived v0.6.0 static evidence base. Static matrix rows M01-5, M01-9, and M01-10 reflect pre-API snapshot history on disk and are dynamically overridden by src/fireline/api/catalogue.py when served via GET /api/evidence.",
   "canonical_grid_contract": {
     "rows": 64,
     "cols": 64,

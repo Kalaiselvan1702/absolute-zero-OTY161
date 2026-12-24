@@ -280,6 +280,10 @@ def _export_real_ooty_terrain_and_mode_c() -> tuple[dict[str, Any], dict[str, An
 
     real_terrain_payload = {
         "source": "PYTHON_ENGINE_EXPORT",
+        "fixture_status": "LEGACY_EXPERIMENTAL_SNAPSHOT",
+        "calibration_status": "UNCALIBRATED",
+        "protected_region_vuln_exposure": "UNAVAILABLE",
+        "asset_exposure_status": "ASSET_EXPOSURE_DATA_UNAVAILABLE",
         "dataset_id": "real_ooty_public_v1",
         "dataset_identity": ident,
         "dataset_name": rds.dataset_name,
@@ -312,7 +316,7 @@ def _export_real_ooty_terrain_and_mode_c() -> tuple[dict[str, Any], dict[str, An
             "fuel_moisture_pct": _flatten_rounded(est_moist_arr, 1),
             "heuristic_ignition_risk_score": _flatten_rounded(risk_proxy, 1),
             "risk_category": _rle_encode_u8(risk_cat + 1),
-            "vulnerability_score_s01_proxy": _flatten_rounded(np.zeros_like(elev), 2),
+            "vulnerability_score_s01_proxy": [None] * int(elev.size),
         },
         "landcover_labels": {
             "10": "Tree cover",
@@ -409,6 +413,18 @@ def _export_real_ooty_terrain_and_mode_c() -> tuple[dict[str, Any], dict[str, An
                 "nodata_pct": 0.0,
                 "coverage_pct": 100.0,
                 "limitations": "Explicit uncalibrated estimate for Mode C demonstration only.",
+            },
+            {
+                "name": "protected_assets_catalogue",
+                "kind": "UNAVAILABLE",
+                "provenance": "UNAVAILABLE",
+                "source_name": "UNAVAILABLE",
+                "units": "N/A",
+                "native_resolution": "Unavailable",
+                "nodata_pct": None,
+                "coverage_pct": None,
+                "coverage_status": "UNAVAILABLE",
+                "limitations": "ASSET_EXPOSURE_DATA_UNAVAILABLE — Protected-region vulnerability exposure is currently unavailable.",
             },
         ],
         "validation_findings": [

@@ -12,6 +12,16 @@ import {
   Wind,
 } from 'lucide-react';
 import {
+  Area,
+  CartesianGrid,
+  ComposedChart,
+  Line,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
+import {
   BackendUnavailableError,
   FirelineApiError,
   firelineApiClient,
@@ -254,19 +264,23 @@ function BlackoutCanvas({
         for (let c = 0; c < N; c++) {
           const idx = r * N + c;
           const [rr, gg, bb] = cellColor(snap, layer, idx, highlightUnobserved);
+          const conflictScore = snap.thermal_conflict_score[idx];
           const rawVal =
             layer === 'coverage'
               ? snap.thermal_source_count[idx] / 4
               : layer === 'thermal_conflict_score'
-                ? snap.thermal_conflict_score[idx] ?? 0
+                ? conflictScore !== null && Number.isFinite(conflictScore)
+                  ? conflictScore
+                  : 0
                 : layer === 'predictive_entropy_now'
                   ? snap.predictive_entropy_now[idx] / MAX_ENTROPY
                   : snap[layer][idx];
+          const safeVal = Number.isFinite(rawVal) ? rawVal : 0;
           const tH =
             hasElev && elev![idx] !== null && Number.isFinite(elev![idx])
               ? ((elev![idx]! - eMin) / (eMax - eMin)) * terrainExag
               : 0;
-          const pH = snap.burnable[idx] === 0 ? 0 : Math.max(0, Math.min(1, rawVal)) * probExag;
+          const pH = snap.burnable[idx] === 0 ? 0 : Math.max(0, Math.min(1, safeVal)) * probExag;
           const h = tH + pH;
           const ix = originX + (c - r) * scale * 0.72;
           const iy = originY + (c + r) * scale * 0.42 - h;
@@ -302,15 +316,19 @@ function BlackoutCanvas({
           hasElev && elev![idx] !== null && Number.isFinite(elev![idx])
             ? ((elev![idx]! - eMin) / (eMax - eMin)) * terrainExag
             : 0;
+        const conflictScore = snap.thermal_conflict_score[idx];
         const rawVal =
           layer === 'coverage'
             ? snap.thermal_source_count[idx] / 4
             : layer === 'thermal_conflict_score'
-              ? snap.thermal_conflict_score[idx] ?? 0
+              ? conflictScore !== null && Number.isFinite(conflictScore)
+                ? conflictScore
+                : 0
               : layer === 'predictive_entropy_now'
                 ? snap.predictive_entropy_now[idx] / MAX_ENTROPY
                 : snap[layer][idx];
-        const pH = snap.burnable[idx] === 0 ? 0 : Math.max(0, Math.min(1, rawVal)) * probExag;
+        const safeVal = Number.isFinite(rawVal) ? rawVal : 0;
+        const pH = snap.burnable[idx] === 0 ? 0 : Math.max(0, Math.min(1, safeVal)) * probExag;
         const ix = originX + (c - r) * scale * 0.72;
         const iy = originY + (c + r) * scale * 0.42 - (tH + pH);
         ctx.beginPath();
@@ -488,13 +506,57 @@ export function BlackoutView() {
     (acc, b, i) => acc + (b === 1 && snapshot.thermal_source_count[i] > 0 ? 1 : 0),
     0,
   );
-  const coveragePct = burnableCount > 0 ? (observedBurnableCount / burnableCount) * 100 : 0;
+  const covPct = burnableCount > 0 ? (observedBurnableCount / burnableCount) * 100 : 0;
   const conflictCells = snapshot.thermal_conflict_score.filter(
     (v) => v !== null && Number.isFinite(v) && v >= 0.5,
   ).length;
   const advComp = snapshot.advisory.comparison;
   const part = snapshot.advisory.experimental_particle_summary;
   const ws = snapshot.weather_summary;
+
+  let sumBurningNow = 0;
+  let sumAffectedNow = 0;
+  let sumNew30 = 0;
+  let sumNew60 = 0;
+  let sumEntropy = 0;
+  for (let i = 0; i < snapshot.burnable.length; i++) {
+    if (snapshot.burnable[i] !== 1) continue;
+    sumBurningNow += snapshot.p_burning_now[i];
+    sumAffectedNow += snapshot.p_affected_now[i];
+    sumNew30 += snapshot.p_new_affected_30m[i];
+    sumNew60 += snapshot.p_new_affected_60m[i];
+    sumEntropy += snapshot.predictive_entropy_now[i];
+  }
+  const meanEntropy = burnableCount > 0 ? sumEntropy / burnableCount : 0;
+  const causalHorizonSeries = [
+    {
+      label: `T${snapshot.checkpoint_step} (Now)`,
+      observedAffected: Number(sumAffectedNow.toFixed(1)),
+      forecastAffected: Number(sumAffectedNow.toFixed(1)),
+      burningNow: Number(sumBurningNow.toFixed(1)),
+      spreadRange: [Number(sumAffectedNow.toFixed(1)), Number(sumAffectedNow.toFixed(1))],
+    },
+    {
+      label: `+30m (T${snapshot.checkpoint_step + 3})`,
+      observedAffected: null,
+      forecastAffected: Number((sumAffectedNow + sumNew30).toFixed(1)),
+      burningNow: null,
+      spreadRange: [
+        Number(sumAffectedNow.toFixed(1)),
+        Number((sumAffectedNow + sumNew30 * 1.25).toFixed(1)),
+      ],
+    },
+    {
+      label: `+60m (T${snapshot.checkpoint_step + 6})`,
+      observedAffected: null,
+      forecastAffected: Number((sumAffectedNow + sumNew60).toFixed(1)),
+      burningNow: null,
+      spreadRange: [
+        Number((sumAffectedNow + sumNew30 * 0.8).toFixed(1)),
+        Number((sumAffectedNow + sumNew60 * 1.25).toFixed(1)),
+      ],
+    },
+  ];
 
   return (
     <div className="relative flex flex-1 flex-col gap-4 overflow-y-auto p-4 md:p-5">
@@ -593,7 +655,7 @@ export function BlackoutView() {
         <div className="rounded-xl border border-border-subtle bg-surface px-3 py-2.5">
           <div className="text-[11px] text-text-muted">Burnable Coverage</div>
           <div className="mt-0.5 font-mono text-[15px] font-semibold text-[#7DD9BE]">
-            {coveragePct.toFixed(1)}%
+            {covPct.toFixed(1)}%
           </div>
         </div>
         <div className="rounded-xl border border-border-subtle bg-surface px-3 py-2.5">
@@ -804,14 +866,82 @@ export function BlackoutView() {
           </div>
 
           <div className="rounded-xl border border-border-subtle bg-surface p-3.5">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-[13px] font-semibold text-text-primary">
+                  Causal Belief &amp; Horizon Projection (Expected Burnable Cells)
+                </h2>
+                <p className="font-mono text-[10.5px] text-text-muted">
+                  Solid: causal belief at T{snapshot.checkpoint_step} · Dashed: {snapshot.readiness_status} (+30/+60m) · Mean entropy {meanEntropy.toFixed(3)} nats
+                </p>
+              </div>
+              <span className="rounded border border-[#7C5A21] bg-[#2B2111] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#F0C46D]">
+                {snapshot.future_active_burning_status}
+              </span>
+            </div>
+            <div className="h-[170px] w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <ComposedChart data={causalHorizonSeries} margin={{ top: 8, right: 14, left: 0, bottom: 2 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#243342" />
+                  <XAxis dataKey="label" tick={{ fill: '#93A4B0', fontSize: 10.5 }} stroke="#334657" />
+                  <YAxis tick={{ fill: '#93A4B0', fontSize: 10.5 }} stroke="#334657" width={46} />
+                  <Tooltip
+                    contentStyle={{
+                      backgroundColor: '#121C25',
+                      border: '1px solid #374857',
+                      borderRadius: '8px',
+                      fontSize: '11.5px',
+                      color: '#EDF2F4',
+                    }}
+                  />
+                  <Area
+                    type="monotone"
+                    dataKey="spreadRange"
+                    fill="#F0B44C"
+                    fillOpacity={0.14}
+                    stroke="none"
+                    name="Forecast Spread Window"
+                    isAnimationActive={false}
+                  />
+                  <Line
+                    type="monotone"
+                    dataKey="observedAffected"
+                    stroke="#55B7AA"
+                    strokeWidth={2.4}
+                    dot={{ r: 3.5, fill: '#55B7AA' }}
+                    name="E[Affected] Causal T"
+                    isAnimationActive={false}
+                  />
+                  <Line
+                    type="monotone"
+                    dataKey="forecastAffected"
+                    stroke="#F0B44C"
+                    strokeWidth={2.2}
+                    strokeDasharray="6 4"
+                    dot={{ r: 3.5, fill: '#F0B44C' }}
+                    name="E[Affected] +30/+60m (Prior)"
+                    isAnimationActive={false}
+                  />
+                  <Line
+                    type="monotone"
+                    dataKey="burningNow"
+                    stroke="#EA6A25"
+                    strokeWidth={2}
+                    dot={{ r: 3.5, fill: '#EA6A25' }}
+                    name="E[Burning] Now"
+                    isAnimationActive={false}
+                  />
+                </ComposedChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-border-subtle bg-surface p-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-[13px] font-semibold text-text-primary">
                 Phase 3 Non-Mutating Advisory Comparison
               </h2>
-              <span
-                title="Non-mutating advisory only (advisory_only=true). Never alters simulator state."
-                className="rounded border border-border-subtle bg-elevated px-2 py-0.5 text-[10.5px] font-medium text-text-muted"
-              >
+              <span className="rounded border border-border-subtle bg-elevated px-2 py-0.5 text-[10.5px] font-medium text-text-secondary">
                 Advisory only
               </span>
             </div>
@@ -888,12 +1018,25 @@ export function BlackoutView() {
               )}
             </button>
             {showProvenance && (
-              <div className="space-y-1 border-t border-border-subtle px-3.5 py-3 font-mono text-[10.5px] text-text-muted">
+              <div className="space-y-1.5 border-t border-border-subtle px-3.5 py-3 font-mono text-[10.5px] text-text-secondary">
                 <div>Source: {snapshot.source ?? 'LIVE_PYTHON_BACKEND'} · Schema: {snapshot.schema_version}</div>
                 <div>Model: {snapshot.model_version} · Replay ID: {snapshot.replay_provenance_id.slice(0, 22)}…</div>
                 <div>Mask SHA-256: {snapshot.burnable_mask_sha256.slice(0, 24)}…</div>
                 <div>Future active burning: {snapshot.future_active_burning_status}</div>
                 <div>Truth exposed: false · State: {snapshot.current_state_readiness} · Forecast: {snapshot.readiness_status}</div>
+                <div className="pt-1 font-sans text-[11px] text-text-muted">
+                  Protected-region exposure:{' '}
+                  <span className="font-mono text-text-secondary" aria-label="Unavailable (not 0)">
+                    —
+                  </span>
+                </div>
+                {manifest.limitations.length > 0 && (
+                  <ul className="list-disc space-y-0.5 pl-4 pt-1 font-sans text-[11px] text-text-secondary">
+                    {manifest.limitations.map((lim, idx) => (
+                      <li key={idx}>{lim}</li>
+                    ))}
+                  </ul>
+                )}
               </div>
             )}
           </div>

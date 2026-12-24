@@ -39,6 +39,7 @@ from fireline.contracts.validation import (
     FindingSeverity,
     ValidationFinding,
 )
+from fireline.simulation.spotting import SpottingParameters
 
 
 class PhysicsInputMode(str, Enum):
@@ -395,6 +396,30 @@ PARAMETER_PROVENANCE_CATALOG: dict[str, dict[str, Any]] = {
         "classification": "model assumption",
         "source_or_justification": "Geometric cell-midpoint boundary (0.50 * L_d from cell A centre to A|B interface).",
     },
+    "enable_spotting": {
+        "default_value": False,
+        "units": "boolean",
+        "valid_range": "{False, True}",
+        "scientific_role": "Toggles four-stage firebrand spotting separately from direct Moore-8 surface spread.",
+        "provenance_category": ParameterProvenanceKind.MODEL_ASSUMPTION.value,
+        "classification": "model assumption",
+        "source_or_justification": "Disabled by default so Phase 2 surface-only baseline behavior stays strictly unchanged.",
+    },
+    "spotting_params": {
+        "default_value": "SpottingParameters()",
+        "units": "structured parameter bundle",
+        "valid_range": "SpottingParameters",
+        "scientific_role": (
+            "Albini/NWCG PMS 437 & Schroeder-inspired reduced-order firebrand generation, "
+            "wind-vector transport, water-crossing viability, and receiving-fuel ignition constants."
+        ),
+        "provenance_category": ParameterProvenanceKind.LITERATURE_INSPIRED_ESTIMATE.value,
+        "classification": "literature-inspired estimate",
+        "source_or_justification": (
+            "Explicit reduced-order approximation where stand height, species, DBH, and firebrand "
+            "geometry are unavailable; parameterized for sensitivity analysis."
+        ),
+    },
     "parameter_provenance": {
         "default_value": ParameterProvenanceKind.LITERATURE_INSPIRED_ESTIMATE.value,
         "units": "enum",
@@ -476,6 +501,8 @@ class PhysicsSpreadParameters:
     allow_substep_chaining: bool = True
     front_persistence_policy: FrontPersistencePolicy = FrontPersistencePolicy.PERSIST_PAST_BOUNDARY
     front_persistence_min_progress: float = 0.50
+    enable_spotting: bool = False
+    spotting_params: SpottingParameters = field(default_factory=SpottingParameters)
     parameter_provenance: ParameterProvenanceKind = ParameterProvenanceKind.LITERATURE_INSPIRED_ESTIMATE
     calibration_status: str = "UNCALIBRATED_REDUCED_ORDER_PHYSICS_INFORMED"
 
@@ -545,6 +572,10 @@ class PhysicsSpreadParameters:
             raise TypeError("front_persistence_policy must be a FrontPersistencePolicy")
         if not isinstance(self.parameter_provenance, ParameterProvenanceKind):
             raise TypeError("parameter_provenance must be a ParameterProvenanceKind")
+        if not isinstance(self.enable_spotting, bool):
+            raise TypeError("enable_spotting must be a bool")
+        if not isinstance(self.spotting_params, SpottingParameters):
+            raise TypeError("spotting_params must be a SpottingParameters instance")
 
     def uncertainty_ranges(self) -> dict[str, tuple[float, float]]:
         """Documented nominal exploration ranges for key uncalibrated parameters."""
@@ -604,6 +635,8 @@ class PhysicsSpreadParameters:
             "allow_substep_chaining": self.allow_substep_chaining,
             "front_persistence_policy": self.front_persistence_policy.value,
             "front_persistence_min_progress": self.front_persistence_min_progress,
+            "enable_spotting": self.enable_spotting,
+            "spotting_params": self.spotting_params.to_dict(),
             "parameter_provenance": self.parameter_provenance.value,
             "calibration_status": self.calibration_status,
         }

@@ -15,6 +15,8 @@ class SimulationEventType(str, Enum):
     IGNITION_ACCEPTED = "IGNITION_ACCEPTED"
     IGNITION_REJECTED = "IGNITION_REJECTED"
     CELL_IGNITED = "CELL_IGNITED"
+    FIREBRAND_EVENT = "FIREBRAND_EVENT"
+    SPOT_IGNITION = "SPOT_IGNITION"
     FUEL_CONSUMED = "FUEL_CONSUMED"
     CELL_BURNED_OUT = "CELL_BURNED_OUT"
     CELL_SUPPRESSED = "CELL_SUPPRESSED"
@@ -27,6 +29,7 @@ class CompletionReason(str, Enum):
 
     HORIZON_REACHED = "HORIZON_REACHED"
     EXTINGUISHED_NO_ACTIVE_FIRE = "EXTINGUISHED_NO_ACTIVE_FIRE"
+    WEATHER_INPUT_EXHAUSTED = "WEATHER_INPUT_EXHAUSTED"
 
 
 @dataclass(frozen=True)
@@ -81,14 +84,20 @@ class SimulationSnapshot:
     unit_snapshots: tuple[dict[str, Any], ...] = ()
 
     def __post_init__(self) -> None:
-        arr = np.array(self.cell_state, dtype=np.uint8, copy=True)
-        arr.setflags(write=False)
-        object.__setattr__(self, "cell_state", arr)
-        object.__setattr__(
-            self,
-            "unit_snapshots",
-            tuple(dict(u) for u in self.unit_snapshots),
-        )
+        arr = self.cell_state
+        if not (isinstance(arr, np.ndarray) and arr.dtype == np.uint8 and not arr.flags.writeable):
+            arr = np.array(arr, dtype=np.uint8, copy=True)
+            arr.setflags(write=False)
+            object.__setattr__(self, "cell_state", arr)
+        if not (
+            type(self.unit_snapshots) is tuple
+            and all(not isinstance(u, dict) for u in self.unit_snapshots)
+        ):
+            object.__setattr__(
+                self,
+                "unit_snapshots",
+                tuple(u if not isinstance(u, dict) else dict(u) for u in self.unit_snapshots),
+            )
 
     def to_summary_dict(self) -> dict[str, Any]:
         out: dict[str, Any] = {

@@ -14,6 +14,10 @@ Endpoints:
     GET  /api/simulations/{session_id}
     GET  /api/simulations/{session_id}/state[?step=k]
     GET  /api/simulations/{session_id}/comparison
+    GET  /api/simulations/{session_id}/demand
+    GET  /api/simulations/{session_id}/logistics
+    GET  /api/simulations/{session_id}/extinction
+    GET  /api/simulations/{session_id}/hcmapc
     POST /api/simulations/{session_id}/advance
     POST /api/simulations/{session_id}/execute
     POST /api/simulations/{session_id}/pause
@@ -52,6 +56,7 @@ from fireline.api.catalogue import AuthoritativeCatalogue
 from fireline.api.sessions import SessionStateError, SimulationSessionManager
 
 MAX_REQUEST_BODY_BYTES = 16_384
+WEATHER_UPLOAD_MAX_BODY_BYTES = 262_144
 ALLOWED_ORIGINS = frozenset({
     "http://localhost:5173",
     "http://127.0.0.1:5173",
@@ -62,7 +67,9 @@ ALLOWED_ORIGINS = frozenset({
 _SCENARIO_RE = re.compile(r"^/api/scenarios/([A-Za-z0-9_]+)$")
 _TERRAIN_RE = re.compile(r"^/api/terrain/([A-Za-z0-9_.\-]+)$")
 _SIM_RE = re.compile(r"^/api/simulations/([A-Za-z0-9_]+)$")
-_SIM_ACTION_RE = re.compile(r"^/api/simulations/([A-Za-z0-9_]+)/(state|comparison|advance|execute|pause|resume|reset)$")
+_SIM_ACTION_RE = re.compile(
+    r"^/api/simulations/([A-Za-z0-9_]+)/(state|comparison|demand|logistics|extinction|hcmapc|advance|execute|pause|resume|reset|extend|weather)$"
+)
 _BLACKOUT_RE = re.compile(r"^/api/blackout/(replay|forecasts|advisory)/([A-Za-z0-9_]+)/(\d+)$")
 
 _ALLOWED_HOSTNAMES = frozenset({"127.0.0.1", "localhost", "[::1]"})
@@ -201,7 +208,9 @@ def make_api_handler(app: FirelineAppState) -> type[BaseHTTPRequestHandler]:
                 },
             )
 
-        def _read_json_body(self, *, allow_empty: bool = False) -> tuple[bool, dict[str, Any]]:
+        def _read_json_body(
+            self, *, allow_empty: bool = False, max_bytes: int = MAX_REQUEST_BODY_BYTES
+        ) -> tuple[bool, dict[str, Any]]:
             raw_len = self.headers.get("Content-Length")
             if raw_len is None or raw_len == "" or raw_len == "0":
                 if allow_empty:
@@ -216,11 +225,18 @@ def make_api_handler(app: FirelineAppState) -> type[BaseHTTPRequestHandler]:
             if length < 0:
                 self._send_error(400, "INVALID_LENGTH", "Content-Length must be non-negative.")
                 return False, {}
-            if length > MAX_REQUEST_BODY_BYTES:
+            if length > max_bytes:
+                self.close_connection = True
+                # Drain bounded unread payload bytes so Windows localhost sockets do not emit TCP RST before the client reads 413.
+                if length <= 1_048_576:
+                    try:
+                        self.rfile.read(length)
+                    except OSError:
+                        pass
                 self._send_error(
                     413,
                     "PAYLOAD_TOO_LARGE",
-                    f"Request body must be 0..{MAX_REQUEST_BODY_BYTES} bytes.",
+                    f"Request body must be 0..{max_bytes} bytes.",
                 )
                 return False, {}
             raw = self.rfile.read(length)
@@ -307,6 +323,18 @@ def make_api_handler(app: FirelineAppState) -> type[BaseHTTPRequestHandler]:
                     if action == "comparison":
                         self._send_json(200, app.sessions.get_comparison(sess_id))
                         return
+                    if action == "demand":
+                        self._send_json(200, app.sessions.get_session_demand(sess_id))
+                        return
+                    if action == "logistics":
+                        self._send_json(200, app.sessions.get_session_logistics(sess_id))
+                        return
+                    if action == "extinction":
+                        self._send_json(200, app.sessions.get_session_extinction(sess_id))
+                        return
+                    if action == "hcmapc":
+                        self._send_json(200, app.sessions.get_session_hcmapc(sess_id))
+                        return
 
                 if path == "/api/blackout/catalogue":
                     self._send_json(200, app.blackout.get_catalogue())
@@ -375,7 +403,11 @@ def make_api_handler(app: FirelineAppState) -> type[BaseHTTPRequestHandler]:
                     scenario_id = str(body.get("scenario_id", "")).strip()
                     seed = body.get("seed")
                     horizon_steps = body.get("horizon_steps")
+                    max_op_horizon = body.get("max_operational_horizon_steps")
+                    weather_pol = body.get("weather_continuation_policy")
                     policy_mode = str(body.get("policy_mode", "dispatch_from_checkpoint")).strip()
+                    use_synthetic_reserves = body.get("use_synthetic_reserves", True)
+                    detection_delay_steps = body.get("detection_delay_steps", 0)
                     if seed is not None and (isinstance(seed, bool) or not isinstance(seed, int)):
                         self._send_error(400, "INVALID_REQUEST", "seed must be an integer")
                         return
@@ -384,11 +416,49 @@ def make_api_handler(app: FirelineAppState) -> type[BaseHTTPRequestHandler]:
                     ):
                         self._send_error(400, "INVALID_REQUEST", "horizon_steps must be an integer")
                         return
+                    if max_op_horizon is not None and (
+                        isinstance(max_op_horizon, bool) or not isinstance(max_op_horizon, int)
+                    ):
+                        self._send_error(
+                            400,
+                            "INVALID_REQUEST",
+                            "max_operational_horizon_steps must be an integer",
+                        )
+                        return
+                    if weather_pol is not None and not isinstance(weather_pol, str):
+                        self._send_error(
+                            400,
+                            "INVALID_REQUEST",
+                            "weather_continuation_policy must be a string",
+                        )
+                        return
+                    if not isinstance(use_synthetic_reserves, bool):
+                        self._send_error(
+                            400,
+                            "INVALID_REQUEST",
+                            "use_synthetic_reserves must be a boolean",
+                        )
+                        return
+                    if (
+                        isinstance(detection_delay_steps, bool)
+                        or not isinstance(detection_delay_steps, int)
+                        or detection_delay_steps < 0
+                    ):
+                        self._send_error(
+                            400,
+                            "INVALID_REQUEST",
+                            "detection_delay_steps must be a non-negative integer",
+                        )
+                        return
                     sess = app.sessions.create_session(
                         scenario_id,
                         seed=seed,
                         horizon_steps=horizon_steps,
                         policy_mode=policy_mode,
+                        max_operational_horizon_steps=max_op_horizon,
+                        weather_continuation_policy=weather_pol,
+                        use_synthetic_reserves=use_synthetic_reserves,
+                        detection_delay_steps=detection_delay_steps,
                     )
                     self._send_json(201, sess)
                     return
@@ -417,13 +487,56 @@ def make_api_handler(app: FirelineAppState) -> type[BaseHTTPRequestHandler]:
                         )
                         return
                     if action == "pause":
+                        ok, _ = self._read_json_body(allow_empty=True)
+                        if not ok:
+                            return
                         self._send_json(200, app.sessions.pause_session(sess_id))
                         return
                     if action == "resume":
+                        ok, _ = self._read_json_body(allow_empty=True)
+                        if not ok:
+                            return
                         self._send_json(200, app.sessions.resume_session(sess_id))
                         return
                     if action == "reset":
+                        ok, _ = self._read_json_body(allow_empty=True)
+                        if not ok:
+                            return
                         self._send_json(200, app.sessions.reset_session(sess_id))
+                        return
+                    if action == "extend":
+                        ok, body = self._read_json_body(allow_empty=False)
+                        if not ok:
+                            return
+                        tgt_h = body.get("target_horizon_steps")
+                        add_h = body.get("additional_steps")
+                        self._send_json(
+                            200,
+                            app.sessions.extend_session_horizon(
+                                sess_id,
+                                target_horizon_steps=tgt_h,
+                                additional_steps=add_h,
+                            ),
+                        )
+                        return
+                    if action == "weather":
+                        ok, body = self._read_json_body(
+                            allow_empty=False,
+                            max_bytes=WEATHER_UPLOAD_MAX_BODY_BYTES,
+                        )
+                        if not ok:
+                            return
+                        self._send_json(
+                            200,
+                            app.sessions.update_session_weather(
+                                sess_id,
+                                timeline_payload=body.get("timeline"),
+                                records=body.get("records"),
+                                continuation_policy=body.get("continuation_policy"),
+                                require_humidity=body.get("require_humidity"),
+                                require_temperature=body.get("require_temperature"),
+                            ),
+                        )
                         return
 
                 if path == "/api/blackout/replay":

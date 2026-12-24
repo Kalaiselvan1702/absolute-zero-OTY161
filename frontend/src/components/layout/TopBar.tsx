@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ChevronDown, Database, Flame, LayoutGrid, ServerOff } from 'lucide-react';
+import { ChevronDown, Database, Flame, Info, LayoutGrid, ServerOff } from 'lucide-react';
 import { useCommand } from '../../state/CommandContext';
 import { getProvenanceSummary } from '../../utils/format';
 import { ScenarioPickerModal } from './ScenarioPickerModal';
@@ -18,9 +18,9 @@ export function TopBar() {
     selectedScenarioId,
     selectScenario,
     scenarioLoading,
-    terrain,
     dataMode,
     activeView,
+    openScientificScope,
     backendConnected,
     backendHealth,
     sessionId,
@@ -123,11 +123,6 @@ export function TopBar() {
 
           {!isIntelView && (
             <span
-              title={`${prov.headline} — ${prov.secondary}. ${prov.explanation}${
-                terrain?.dataset_identity
-                  ? ` | Dataset: ${terrain.dataset_identity.dataset_id} | SHA-256: ${terrain.dataset_identity.burnable_mask_sha256.slice(0, 12)}`
-                  : ''
-              }`}
               className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11.5px] font-medium whitespace-nowrap ${prov.badgeClasses}`}
             >
               <Database className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -135,6 +130,21 @@ export function TopBar() {
               <span className="sm:hidden">{prov.compactMobile}</span>
             </span>
           )}
+
+          <button
+            type="button"
+            onClick={openScientificScope}
+            title="Scientific scope and limitations"
+            aria-label="Scientific scope and limitations"
+            aria-current={activeView === 'provenance' ? 'page' : undefined}
+            className={`inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-md transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-bright ${
+              activeView === 'provenance'
+                ? 'bg-elevated/70 text-text-primary'
+                : 'text-text-secondary hover:bg-elevated/60 hover:text-text-primary'
+            }`}
+          >
+            <Info className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+          </button>
         </div>
       </header>
 

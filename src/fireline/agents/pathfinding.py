@@ -102,22 +102,93 @@ def _octile_heuristic_m(
     return k * diag + (dr - k) * dy + (dc - k) * dx
 
 
+_UNIFORM_COST_CACHE_BY_STEP: dict[tuple[float, float, float], dict[tuple[int, int, int], float]] = {}
+
+
+def _get_uniform_cost_cache(dx: float, dy: float, diag: float) -> dict[tuple[int, int, int], float]:
+    key = (dx, dy, diag)
+    cache = _UNIFORM_COST_CACHE_BY_STEP.get(key)
+    if cache is None:
+        if len(_UNIFORM_COST_CACHE_BY_STEP) >= 16:
+            _UNIFORM_COST_CACHE_BY_STEP.clear()
+        cache = {(0, 0, 0): 0.0}
+        _UNIFORM_COST_CACHE_BY_STEP[key] = cache
+    return cache
+
+
 def _reconstruct_route(
     waypoints: tuple[tuple[int, int], ...],
     traversability: TraversabilityGrid,
     grid: GridSpec,
     travel_speed_m_s: float,
+    *,
+    is_uniform_unit: bool = False,
 ) -> PlannedRoute:
     dx, dy, diag = _cell_steps(grid)
     speed_m_per_min = float(travel_speed_m_s) * 60.0
+    n_legs = len(waypoints) - 1
+
+    if is_uniform_unit:
+        leg_dists = [0.0] * n_legs
+        leg_mults = [1.0] * n_legs
+        leg_times = [0.0] * n_legs
+        t_dx = dx / speed_m_per_min
+        t_dy = dy / speed_m_per_min
+        t_diag = diag / speed_m_per_min
+        nx = ny = nd = 0
+        for i in range(n_legs):
+            r0, c0 = waypoints[i]
+            r1, c1 = waypoints[i + 1]
+            dr = r1 - r0 if r1 >= r0 else r0 - r1
+            dc = c1 - c0 if c1 >= c0 else c0 - c1
+            if dr == 1 and dc == 1:
+                leg_dists[i] = diag
+                leg_times[i] = t_diag
+                nd += 1
+            elif dr == 1:
+                leg_dists[i] = dy
+                leg_times[i] = t_dy
+                ny += 1
+            else:
+                leg_dists[i] = dx
+                leg_times[i] = t_dx
+                nx += 1
+        if n_legs == 0:
+            tot_d = 0.0
+            tot_t = 0.0
+        else:
+            ccache = _get_uniform_cost_cache(dx, dy, diag)
+            ckey = (nx, ny, nd)
+            tot_d = ccache.get(ckey)
+            if tot_d is None:
+                legs_u: list[float] = []
+                if nx:
+                    legs_u.extend((dx,) * nx)
+                if ny:
+                    legs_u.extend((dy,) * ny)
+                if nd:
+                    legs_u.extend((diag,) * nd)
+                legs_u.sort()
+                tot_d = math.fsum(legs_u)
+                ccache[ckey] = tot_d
+            tot_t = math.fsum(sorted(leg_times))
+        return PlannedRoute(
+            waypoints=waypoints,
+            leg_distances_m=tuple(leg_dists),
+            leg_cost_multipliers=tuple(leg_mults),
+            leg_travel_times_min=tuple(leg_times),
+            total_distance_m=tot_d,
+            total_weighted_cost_m=tot_d,
+            estimated_travel_minutes=tot_t,
+        )
+
     mult_grid = traversability.cell_cost_multiplier
-
-    leg_dists: list[float] = []
-    leg_mults: list[float] = []
+    leg_dists = []
+    leg_mults = []
     leg_weighted: list[float] = []
-    leg_times: list[float] = []
+    leg_times = []
 
-    for i in range(len(waypoints) - 1):
+    for i in range(n_legs):
         r0, c0 = waypoints[i]
         r1, c1 = waypoints[i + 1]
         dr = abs(r1 - r0)
@@ -149,6 +220,47 @@ def _reconstruct_route(
     )
 
 
+def _is_sid_path_better(
+    parent_sid: int,
+    new_len: int,
+    nr: int,
+    nc: int,
+    prev_sid: int,
+    prev_len: int,
+    node_r: list[int],
+    node_c: list[int],
+    node_parent: list[int],
+) -> bool:
+    """Compare candidate path ending at (nr, nc) via parent_sid against prev_sid lazily."""
+    if new_len != prev_len:
+        return new_len < prev_len
+    diff_a = (nr, nc)
+    diff_b = (node_r[prev_sid], node_c[prev_sid])
+    sa = parent_sid
+    sb = node_parent[prev_sid]
+    while sa != sb:
+        diff_a = (node_r[sa], node_c[sa])
+        diff_b = (node_r[sb], node_c[sb])
+        sa = node_parent[sa]
+        sb = node_parent[sb]
+    return diff_a < diff_b
+
+
+def _extract_waypoints(
+    sid: int,
+    node_r: list[int],
+    node_c: list[int],
+    node_parent: list[int],
+) -> tuple[tuple[int, int], ...]:
+    pts: list[tuple[int, int]] = []
+    cur = sid
+    while cur >= 0:
+        pts.append((node_r[cur], node_c[cur]))
+        cur = node_parent[cur]
+    pts.reverse()
+    return tuple(pts)
+
+
 def find_shortest_path(
     start: tuple[int, int],
     goal: tuple[int, int],
@@ -165,70 +277,187 @@ def find_shortest_path(
     dirs = _validate_directions(neighbor_directions)
     sr, sc = int(start[0]), int(start[1])
     gr, gc = int(goal[0]), int(goal[1])
-    if not (grid.in_bounds(sr, sc) and grid.in_bounds(gr, gc)):
+    rows, cols = grid.rows, grid.cols
+    if not (0 <= sr < rows and 0 <= sc < cols and 0 <= gr < rows and 0 <= gc < cols):
         return None
-    if not traversability.is_traversable(gr, gc):
+    trav_mask = traversability.traversable_mask
+    if not bool(trav_mask[gr, gc]):
         return None
-    if not allow_start_blocked and not traversability.is_traversable(sr, sc):
+    if not allow_start_blocked and not bool(trav_mask[sr, sc]):
         return None
     if (sr, sc) == (gr, gc):
         return _reconstruct_route(((sr, sc),), traversability, grid, travel_speed_m_s)
 
     dx, dy, diag = _cell_steps(grid)
-    trav_mask = traversability.traversable_mask
     mult_grid = traversability.cell_cost_multiplier
+    trav_rows = trav_mask.tolist()
+    mult_rows = mult_grid.tolist()
+    require_both = traversability.corner_cutting_rule.value == "require_both_orthogonal_clear"
+
+    start_mult = mult_rows[sr][sc]
+    is_uniform = (
+        not bool((trav_mask & (mult_grid != 1.0)).any())
+        and (start_mult == 1.0 or not math.isfinite(start_mult))
+    )
+
+    step_specs: list[tuple[int, int, bool, float, int, int, int]] = []
+    for dr, dc in dirs:
+        is_diag = dr != 0 and dc != 0
+        if is_diag:
+            step_specs.append((dr, dc, True, diag, 0, 0, 1))
+        elif dr != 0:
+            step_specs.append((dr, dc, False, dy, 0, 1, 0))
+        else:
+            step_specs.append((dr, dc, False, dx, 1, 0, 0))
 
     start_h = _octile_heuristic_m(sr, sc, gr, gc, dx, dy, diag)
-    start_path: tuple[tuple[int, int], ...] = ((sr, sc),)
-    # Heap key: (f_exact, path_len, path_tuple, g_exact, leg_costs)
-    heap: list[tuple[float, int, tuple[tuple[int, int], ...], float, tuple[float, ...]]] = [
-        (start_h, 1, start_path, 0.0, ())
+    node_r: list[int] = [sr]
+    node_c: list[int] = [sc]
+    node_parent: list[int] = [-1]
+
+    heappush = heapq.heappush
+    heappop = heapq.heappop
+
+    if is_uniform:
+        fsum = math.fsum
+        cost_cache: dict[tuple[int, int, int], float] = {(0, 0, 0): 0.0}
+        # Heap key: (f_exact, path_len, sid, r, c, g_exact, nx, ny, nd)
+        heap_u: list[tuple[float, int, int, int, int, float, int, int, int]] = [
+            (start_h, 1, 0, sr, sc, 0.0, 0, 0, 0)
+        ]
+        best_u: dict[tuple[int, int], tuple[float, int, int]] = {(sr, sc): (0.0, 1, 0)}
+
+        while heap_u:
+            f_exact, path_len, sid, r, c, g_exact, nx, ny, nd = heap_u[0]
+            g_entry = best_u.get((gr, gc))
+            if g_entry is not None and f_exact > _drain_limit(g_entry[0]):
+                break
+            heappop(heap_u)
+            best_entry = best_u.get((r, c))
+            if best_entry is None or best_entry[2] != sid:
+                continue
+            if r == gr and c == gc:
+                continue
+
+            n_len = path_len + 1
+            for dr, dc, is_diag, _step_d, ix, iy, idg in step_specs:
+                nr, nc = r + dr, c + dc
+                if not (0 <= nr < rows and 0 <= nc < cols) or not trav_rows[nr][nc]:
+                    continue
+                if is_diag:
+                    if require_both:
+                        if not (trav_rows[nr][c] and trav_rows[r][nc]):
+                            continue
+                    elif not (trav_rows[nr][c] or trav_rows[r][nc]):
+                        continue
+
+                nnx, nny, nnd = nx + ix, ny + iy, nd + idg
+                ckey = (nnx, nny, nnd)
+                g_exact_new = cost_cache.get(ckey)
+                if g_exact_new is None:
+                    legs_u: list[float] = []
+                    if nnx:
+                        legs_u.extend((dx,) * nnx)
+                    if nny:
+                        legs_u.extend((dy,) * nny)
+                    if nnd:
+                        legs_u.extend((diag,) * nnd)
+                    legs_u.sort()
+                    g_exact_new = fsum(legs_u)
+                    cost_cache[ckey] = g_exact_new
+
+                nxt = (nr, nc)
+                prev_best = best_u.get(nxt)
+                if prev_best is not None:
+                    prev_g, prev_len, prev_sid = prev_best
+                    if g_exact_new > prev_g:
+                        continue
+                    if g_exact_new == prev_g and not _is_sid_path_better(
+                        sid, n_len, nr, nc, prev_sid, prev_len, node_r, node_c, node_parent
+                    ):
+                        continue
+
+                new_sid = len(node_r)
+                node_r.append(nr)
+                node_c.append(nc)
+                node_parent.append(sid)
+                best_u[nxt] = (g_exact_new, n_len, new_sid)
+                h_new = _octile_heuristic_m(nr, nc, gr, gc, dx, dy, diag)
+                heappush(heap_u, (g_exact_new + h_new, n_len, new_sid, nr, nc, g_exact_new, nnx, nny, nnd))
+
+        goal_u = best_u.get((gr, gc))
+        if goal_u is None:
+            return None
+        return _reconstruct_route(
+            _extract_waypoints(goal_u[2], node_r, node_c, node_parent),
+            traversability,
+            grid,
+            travel_speed_m_s,
+        )
+
+    # General non-uniform multiplier A*
+    heap: list[tuple[float, int, int, int, int, float, tuple[float, ...]]] = [
+        (start_h, 1, 0, sr, sc, 0.0, ())
     ]
-    best_route: dict[
-        tuple[int, int], tuple[float, tuple[tuple[int, int], ...], tuple[float, ...]]
-    ] = {(sr, sc): (0.0, start_path, ())}
+    best_route: dict[tuple[int, int], tuple[float, int, int]] = {(sr, sc): (0.0, 1, 0)}
 
     while heap:
-        f_exact, path_len, path, g_exact, legs = heap[0]
-        if (gr, gc) in best_route and f_exact > _drain_limit(best_route[(gr, gc)][0]):
+        f_exact, path_len, sid, r, c, g_exact, legs = heap[0]
+        g_entry = best_route.get((gr, gc))
+        if g_entry is not None and f_exact > _drain_limit(g_entry[0]):
             break
-        heapq.heappop(heap)
-        cur = path[-1]
-        best_entry = best_route.get(cur)
-        if best_entry is None or best_entry[0] != g_exact or best_entry[1] != path:
+        heappop(heap)
+        best_entry = best_route.get((r, c))
+        if best_entry is None or best_entry[2] != sid:
             continue
-        if cur == (gr, gc):
+        if r == gr and c == gc:
             continue
 
-        r, c = cur
-        m_cur = float(mult_grid[r, c]) if math.isfinite(float(mult_grid[r, c])) else 1.0
-        for dr, dc in dirs:
+        m_raw = mult_rows[r][c]
+        m_cur = m_raw if math.isfinite(m_raw) else 1.0
+        n_len = path_len + 1
+        for dr, dc, is_diag, step_d, _ix, _iy, _idg in step_specs:
             nr, nc = r + dr, c + dc
-            if not grid.in_bounds(nr, nc):
+            if not (0 <= nr < rows and 0 <= nc < cols) or not trav_rows[nr][nc]:
                 continue
-            if not bool(trav_mask[nr, nc]):
-                continue
-            if dr != 0 and dc != 0 and not traversability.can_step_diagonal(r, c, nr, nc):
-                continue
+            if is_diag:
+                if require_both:
+                    if not (trav_rows[nr][c] and trav_rows[r][nc]):
+                        continue
+                elif not (trav_rows[nr][c] or trav_rows[r][nc]):
+                    continue
 
-            step_d = diag if (dr != 0 and dc != 0) else (dy if dr != 0 else dx)
-            m_nxt = float(mult_grid[nr, nc])
-            leg_cost = step_d * (0.5 * (m_cur + m_nxt))
+            leg_cost = step_d * (0.5 * (m_cur + mult_rows[nr][nc]))
             n_legs = legs + (leg_cost,)
             g_exact_new = _canonical_cost(n_legs)
-            n_path = path + ((nr, nc),)
-            prev_best = best_route.get((nr, nc))
-            if prev_best is None or _is_better_route(g_exact_new, n_path, prev_best[0], prev_best[1]):
-                best_route[(nr, nc)] = (g_exact_new, n_path, n_legs)
-                h_new = _octile_heuristic_m(nr, nc, gr, gc, dx, dy, diag)
-                heapq.heappush(
-                    heap, (g_exact_new + h_new, path_len + 1, n_path, g_exact_new, n_legs)
-                )
+            nxt = (nr, nc)
+            prev_best = best_route.get(nxt)
+            if prev_best is not None:
+                prev_g, prev_len, prev_sid = prev_best
+                if g_exact_new > prev_g:
+                    continue
+                if g_exact_new == prev_g and not _is_sid_path_better(
+                    sid, n_len, nr, nc, prev_sid, prev_len, node_r, node_c, node_parent
+                ):
+                    continue
+
+            new_sid = len(node_r)
+            node_r.append(nr)
+            node_c.append(nc)
+            node_parent.append(sid)
+            best_route[nxt] = (g_exact_new, n_len, new_sid)
+            h_new = _octile_heuristic_m(nr, nc, gr, gc, dx, dy, diag)
+            heappush(heap, (g_exact_new + h_new, n_len, new_sid, nr, nc, g_exact_new, n_legs))
 
     goal_entry = best_route.get((gr, gc))
     if goal_entry is None:
         return None
-    return _reconstruct_route(goal_entry[1], traversability, grid, travel_speed_m_s)
+    return _reconstruct_route(
+        _extract_waypoints(goal_entry[2], node_r, node_c, node_parent),
+        traversability,
+        grid,
+        travel_speed_m_s,
+    )
 
 
 def compute_single_source_routes(
@@ -246,72 +475,200 @@ def compute_single_source_routes(
         raise ValueError(f"travel_speed_m_s must be finite and > 0, got {travel_speed_m_s}")
     dirs = _validate_directions(neighbor_directions)
     sr, sc = int(start[0]), int(start[1])
-    if not grid.in_bounds(sr, sc):
+    rows, cols = grid.rows, grid.cols
+    if not (0 <= sr < rows and 0 <= sc < cols):
         return {}
-    if not allow_start_blocked and not traversability.is_traversable(sr, sc):
+    trav_mask = traversability.traversable_mask
+    if not allow_start_blocked and not bool(trav_mask[sr, sc]):
         return {}
 
     target_goals = {
         (int(r), int(c))
         for r, c in goals
-        if grid.in_bounds(int(r), int(c)) and traversability.is_traversable(int(r), int(c))
+        if 0 <= int(r) < rows and 0 <= int(c) < cols and bool(trav_mask[int(r), int(c)])
     }
     if not target_goals:
         return {}
     remaining_goals = set(target_goals)
 
     dx, dy, diag = _cell_steps(grid)
-    trav_mask = traversability.traversable_mask
     mult_grid = traversability.cell_cost_multiplier
+    trav_rows = trav_mask.tolist()
+    mult_rows = mult_grid.tolist()
+    require_both = traversability.corner_cutting_rule.value == "require_both_orthogonal_clear"
 
-    start_path: tuple[tuple[int, int], ...] = ((sr, sc),)
-    # Heap key: (g_exact, path_len, path_tuple, leg_costs)
-    heap: list[tuple[float, int, tuple[tuple[int, int], ...], tuple[float, ...]]] = [
-        (0.0, 1, start_path, ())
-    ]
-    best_route: dict[
-        tuple[int, int], tuple[float, tuple[tuple[int, int], ...], tuple[float, ...]]
-    ] = {(sr, sc): (0.0, start_path, ())}
+    start_mult = mult_rows[sr][sc]
+    is_uniform = (
+        not bool((trav_mask & (mult_grid != 1.0)).any())
+        and (start_mult == 1.0 or not math.isfinite(start_mult))
+    )
+
+    step_specs: list[tuple[int, int, bool, float, int, int, int]] = []
+    for dr, dc in dirs:
+        is_diag = dr != 0 and dc != 0
+        if is_diag:
+            step_specs.append((dr, dc, True, diag, 0, 0, 1))
+        elif dr != 0:
+            step_specs.append((dr, dc, False, dy, 0, 1, 0))
+        else:
+            step_specs.append((dr, dc, False, dx, 1, 0, 0))
+
+    node_r: list[int] = [sr]
+    node_c: list[int] = [sc]
+    node_parent: list[int] = [-1]
+    heappush = heapq.heappush
+    heappop = heapq.heappop
     max_goal_g = 0.0
 
+    if is_uniform:
+        fsum = math.fsum
+        cost_cache = _get_uniform_cost_cache(dx, dy, diag)
+        n_cells = rows * cols
+        best_g = [math.inf] * n_cells
+        best_len = [0] * n_cells
+        best_sid = [-1] * n_cells
+        s_idx = sr * cols + sc
+        best_g[s_idx] = 0.0
+        best_len[s_idx] = 1
+        best_sid[s_idx] = 0
+        # Heap key: (g_exact, path_len, sid, r, c, nx, ny, nd)
+        heap_u: list[tuple[float, int, int, int, int, int, int, int]] = [
+            (0.0, 1, 0, sr, sc, 0, 0, 0)
+        ]
+
+        while heap_u:
+            g_exact, path_len, sid, r, c, nx, ny, nd = heap_u[0]
+            if not remaining_goals and g_exact > _drain_limit(max_goal_g):
+                break
+            heappop(heap_u)
+            c_idx = r * cols + c
+            if best_sid[c_idx] != sid:
+                continue
+            cur = (r, c)
+            if cur in remaining_goals:
+                remaining_goals.remove(cur)
+                if g_exact > max_goal_g:
+                    max_goal_g = g_exact
+
+            n_len = path_len + 1
+            for dr, dc, is_diag, _step_d, ix, iy, idg in step_specs:
+                nr, nc = r + dr, c + dc
+                if not (0 <= nr < rows and 0 <= nc < cols) or not trav_rows[nr][nc]:
+                    continue
+                if is_diag:
+                    if require_both:
+                        if not (trav_rows[nr][c] and trav_rows[r][nc]):
+                            continue
+                    elif not (trav_rows[nr][c] or trav_rows[r][nc]):
+                        continue
+
+                nnx, nny, nnd = nx + ix, ny + iy, nd + idg
+                ckey = (nnx, nny, nnd)
+                g_exact_new = cost_cache.get(ckey)
+                if g_exact_new is None:
+                    legs_u: list[float] = []
+                    if nnx:
+                        legs_u.extend((dx,) * nnx)
+                    if nny:
+                        legs_u.extend((dy,) * nny)
+                    if nnd:
+                        legs_u.extend((diag,) * nnd)
+                    legs_u.sort()
+                    g_exact_new = fsum(legs_u)
+                    cost_cache[ckey] = g_exact_new
+
+                n_idx = nr * cols + nc
+                prev_g = best_g[n_idx]
+                if g_exact_new > prev_g:
+                    continue
+                if g_exact_new == prev_g and not _is_sid_path_better(
+                    sid, n_len, nr, nc, best_sid[n_idx], best_len[n_idx], node_r, node_c, node_parent
+                ):
+                    continue
+
+                new_sid = len(node_r)
+                node_r.append(nr)
+                node_c.append(nc)
+                node_parent.append(sid)
+                best_g[n_idx] = g_exact_new
+                best_len[n_idx] = n_len
+                best_sid[n_idx] = new_sid
+                heappush(heap_u, (g_exact_new, n_len, new_sid, nr, nc, nnx, nny, nnd))
+
+        return {
+            goal: _reconstruct_route(
+                _extract_waypoints(best_sid[goal[0] * cols + goal[1]], node_r, node_c, node_parent),
+                traversability,
+                grid,
+                travel_speed_m_s,
+                is_uniform_unit=True,
+            )
+            for goal in sorted(target_goals)
+            if best_sid[goal[0] * cols + goal[1]] >= 0
+        }
+
+    # General non-uniform multiplier Dijkstra
+    heap: list[tuple[float, int, int, int, int, tuple[float, ...]]] = [
+        (0.0, 1, 0, sr, sc, ())
+    ]
+    best_route: dict[tuple[int, int], tuple[float, int, int]] = {(sr, sc): (0.0, 1, 0)}
+
     while heap:
-        g_exact, path_len, path, legs = heap[0]
+        g_exact, path_len, sid, r, c, legs = heap[0]
         if not remaining_goals and g_exact > _drain_limit(max_goal_g):
             break
-        heapq.heappop(heap)
-        cur = path[-1]
+        heappop(heap)
+        cur = (r, c)
         best_entry = best_route.get(cur)
-        if best_entry is None or best_entry[0] != g_exact or best_entry[1] != path:
+        if best_entry is None or best_entry[2] != sid:
             continue
         if cur in remaining_goals:
             remaining_goals.remove(cur)
             if g_exact > max_goal_g:
                 max_goal_g = g_exact
 
-        r, c = cur
-        m_cur = float(mult_grid[r, c]) if math.isfinite(float(mult_grid[r, c])) else 1.0
-        for dr, dc in dirs:
+        m_raw = mult_rows[r][c]
+        m_cur = m_raw if math.isfinite(m_raw) else 1.0
+        n_len = path_len + 1
+        for dr, dc, is_diag, step_d, _ix, _iy, _idg in step_specs:
             nr, nc = r + dr, c + dc
-            if not grid.in_bounds(nr, nc):
+            if not (0 <= nr < rows and 0 <= nc < cols) or not trav_rows[nr][nc]:
                 continue
-            if not bool(trav_mask[nr, nc]):
-                continue
-            if dr != 0 and dc != 0 and not traversability.can_step_diagonal(r, c, nr, nc):
-                continue
+            if is_diag:
+                if require_both:
+                    if not (trav_rows[nr][c] and trav_rows[r][nc]):
+                        continue
+                elif not (trav_rows[nr][c] or trav_rows[r][nc]):
+                    continue
 
-            step_d = diag if (dr != 0 and dc != 0) else (dy if dr != 0 else dx)
-            m_nxt = float(mult_grid[nr, nc])
-            leg_cost = step_d * (0.5 * (m_cur + m_nxt))
+            leg_cost = step_d * (0.5 * (m_cur + mult_rows[nr][nc]))
             n_legs = legs + (leg_cost,)
             g_exact_new = _canonical_cost(n_legs)
-            n_path = path + ((nr, nc),)
-            prev_best = best_route.get((nr, nc))
-            if prev_best is None or _is_better_route(g_exact_new, n_path, prev_best[0], prev_best[1]):
-                best_route[(nr, nc)] = (g_exact_new, n_path, n_legs)
-                heapq.heappush(heap, (g_exact_new, path_len + 1, n_path, n_legs))
+            nxt = (nr, nc)
+            prev_best = best_route.get(nxt)
+            if prev_best is not None:
+                prev_g, prev_len, prev_sid = prev_best
+                if g_exact_new > prev_g:
+                    continue
+                if g_exact_new == prev_g and not _is_sid_path_better(
+                    sid, n_len, nr, nc, prev_sid, prev_len, node_r, node_c, node_parent
+                ):
+                    continue
+
+            new_sid = len(node_r)
+            node_r.append(nr)
+            node_c.append(nc)
+            node_parent.append(sid)
+            best_route[nxt] = (g_exact_new, n_len, new_sid)
+            heappush(heap, (g_exact_new, n_len, new_sid, nr, nc, n_legs))
 
     return {
-        goal: _reconstruct_route(best_route[goal][1], traversability, grid, travel_speed_m_s)
+        goal: _reconstruct_route(
+            _extract_waypoints(best_route[goal][2], node_r, node_c, node_parent),
+            traversability,
+            grid,
+            travel_speed_m_s,
+        )
         for goal in sorted(target_goals)
         if goal in best_route
     }

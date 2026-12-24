@@ -3,6 +3,7 @@ import { CommandProvider, useCommand } from './state/CommandContext';
 import { TopBar } from './components/layout/TopBar';
 import { SidebarNav } from './components/layout/SidebarNav';
 import { PlaybackBar } from './components/layout/PlaybackBar';
+import { WeatherUpdateModal } from './components/layout/WeatherUpdateModal';
 import {
   BackendDisconnectedBanner,
   BackendDisconnectedPanel,
@@ -119,6 +120,7 @@ function FirelineShell() {
       </div>
 
       <PlaybackBar />
+      <WeatherUpdateModal />
     </div>
   );
 }
